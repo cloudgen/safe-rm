@@ -1,6 +1,6 @@
 **file**: docs/requirements/requirement-domain-safe-rm.md
 **id**: RQ-DOMAIN-SAFE-RM
-**Status**: Active (Version 1.2.21)
+**Status**: Active (Version 1.2.28)
 **Philosophy**: CIAO / CIAO-Lite (Caution • Intentional • Anti-fragile • Over-engineered)
 
 ## 1. Purpose
@@ -10,7 +10,7 @@ This requirement is the **current domain SSOT** for **safe-rm**. The 2023 progra
 It also exists because an agent once ran a recursive remove of the login home after a command-scoped `HOME=` prefix. The prefix did not apply to the later remove, and the login home was the target.
 
 **Scope:** the protected-`rm` setup (`origin-rm`, the `rm` link, `restore`, `reset`), the command named `rm` (the same switches as `origin-rm`, including `-rf`), the `safe-rm rm` verb, `--dry-run`, `--verbal`, refuse classes, messages that tell the operator to stop, and the help/about rows for that guard.
-**Out of scope:** Checksum and storage (peer shell requirements). Any remove that the tests perform with the host remover. `TP-SRM-39` and `TP-SRM-41` may exec a fixture `origin-rm` under `/tmp/safe-rm-swap.*` that exits 0 and does not unlink; the listed path remains. Dropping the 2023 swap. The one `sudo` this product runs is the measure-2 re-exec in §2.0.5, and the same re-exec for `restore` and `reset`, not a general admin shell.
+**Out of scope:** Checksum and storage (peer shell requirements). Any remove that the tests perform with the host remover. `TP-SRM-39` and `TP-SRM-41` may exec a fixture `origin-rm` under `/tmp/safe-rm-swap.*` that exits 0 and does not unlink; the listed path remains. `TP-SRM-43` may exec a fixture `origin-rm` under `/tmp/safe-rm-swap.*` that exits non-zero, prints its own text, and does not unlink; the listed path remains. `TP-SRM-44` may exec a fixture `coreutils` under `/tmp/safe-rm-swap.*` that logs its arguments and does not unlink; the listed path remains. Dropping the 2023 swap. The one `sudo` this product runs is the measure-2 re-exec in §2.0.5, and the same re-exec for `restore` and `reset`, not a general admin shell.
 
 ### 1.1 Human-facing
 
@@ -88,6 +88,8 @@ Alpine keeps those two paths apart. The system `rm` is BusyBox. The command peop
 
 `restore` on that host puts the BusyBox symlink back at `/bin/rm` and removes `/bin/origin-rm` and `/bin/safe-rm`. A host where `/bin` and `/usr/bin` are the same directory stays on the §2.0.1 table. Proof: `TP-SRM-29`.
 
+Alpine BusyBox path layout is `requirement-shell-alpine-busybox`. This section still owns the before/after table. Ship unit `1.0.21` already follows it. The BusyBox version line stays `requirement-shell-busybox-version`. The interactive no-command route for this well-known shell, when `$0` contains the program name, is `requirement-shell-zero-cli-verb`. Ship unit `1.0.22` already opens the numbered menu on that line. The two start names, and the verb-to-switch pairs (`safe-rm about` is `rm --about`), are `requirement-shell-multiple-appname`. §2.1.1 still owns forwarding. Ship unit `1.0.22` already follows that pair table.
+
 ### 2.0.3 Termux: `which rm` is `$PREFIX/bin/rm`
 
 Termux does not keep `rm` at `/usr/bin/rm` or `/bin/rm`. `which rm` prints `$PREFIX/bin/rm`. On the reported phone that path is `/data/data/com.termux/files/usr/bin/rm`. `$PREFIX` is `/data/data/com.termux/files/usr` unless `PREFIX` is another directory matching `/data/*/com.termux/files/usr`. This login owns that directory. Setup **MUST** run as this login. It **MUST NOT** call `sudo`. It **MUST NOT** stop with `That needs an admin login`. It **MUST NOT** move `/usr/bin/rm` or `/bin/rm`.
@@ -97,11 +99,75 @@ Detect Termux when `TERMUX_VERSION` is set, or `PREFIX` matches `/data/*/com.ter
 | Path | Before swapped | After swapped |
 |------|----------------|---------------|
 | `$PREFIX/bin/rm` | The Termux `rm`. A regular file, or a symlink whose target name is `coreutils`, `toybox`, or `busybox`. `which rm` prints this path | Symlink to `$PREFIX/bin/safe-rm`. This is the guard |
-| `$PREFIX/bin/origin-rm` | Absent | The moved regular file, or a small program that runs `coreutils rm`, `toybox rm`, or `busybox rm`. **This is the remover.** It is not that symlink renamed |
+| `$PREFIX/bin/origin-rm` | Absent | The moved regular file, or a small program that runs `coreutils --coreutils-prog=rm`, `toybox rm`, or `busybox rm`. **This is the remover.** It is not that symlink renamed |
 | `$PREFIX/bin/safe-rm` | Absent | This program, mode `0755` |
 | `/usr/bin/rm`, `/bin/rm` | Not the Termux `rm` | Stay untouched |
 
 A symlink to `coreutils`, `toybox`, or `busybox` **MUST NOT** be renamed to `origin-rm`. Those programs choose the applet from the file name, so a file named `origin-rm` would not remove anything. Write `origin-rm` so it runs that program's `rm`, then point `$PREFIX/bin/rm` at this program. `restore` puts that symlink back and removes `$PREFIX/bin/origin-rm` and `$PREFIX/bin/safe-rm`.
+
+#### Sample code
+
+Termux `coreutils` is one binary. It chooses the applet from the name it was started as. A name it does not know, including `origin-rm` and `coreutils`, does not launch `rm`. The switch `--coreutils-prog=rm` names the applet before that binary reads options, so a later switch such as `-f` belongs to `rm`.
+
+BusyBox and toybox take the applet name as a plain argument. They stay `program rm`. They do not use `--coreutils-prog`.
+
+`$PREFIX/bin/origin-rm` is mode `0755`. The `# link:` line is the symlink target text. The quoted path on the `exec` line is that target as an absolute path. On the reported phone that path is `/data/data/com.termux/files/usr/bin/coreutils`. Any other absolute `coreutils` path uses the same four lines.
+
+The file is the coreutils applet script when it is a regular file, it is not a symlink, it contains `# safe-rm applet-origin`, the final component of the `# link:` line is `coreutils`, and the quoted `exec` path is an existing file.
+
+```sh
+#!/bin/sh
+# safe-rm applet-origin
+# link: coreutils
+exec '/data/data/com.termux/files/usr/bin/coreutils' --coreutils-prog=rm "$@"
+```
+
+Toybox uses the applet marker and a plain `rm` argument. BusyBox uses its own marker and the same plain argument.
+
+```sh
+#!/bin/sh
+# safe-rm applet-origin
+# link: toybox
+exec '/data/data/com.termux/files/usr/bin/toybox' rm "$@"
+```
+
+```sh
+#!/bin/sh
+# safe-rm busybox-origin
+# link: busybox
+exec '/data/data/com.termux/files/usr/bin/busybox' rm "$@"
+```
+
+A later setup rewrites the coreutils script when its text does not contain `--coreutils-prog=rm`. It writes the complying four lines again, with the same `# link:` text and the same quoted path. An empty `# link:` line is written back as `coreutils`. That setup leaves the `coreutils` binary in place. It leaves the toybox script, the BusyBox script, and a moved regular file in place.
+
+On a remove, when `origin-rm` is that coreutils applet script, the guard does not run the script. It execs the quoted path, then `--coreutils-prog=rm`, then every forwarded switch, then `--`, then every allowed path. An old script whose `exec` line is still `coreutils rm` is recognized the same way, so the remove uses the complying exec before setup rewrites the file. `--dry-run` still returns before any of these execs.
+
+```sh
+# One exec. Forwarded switches, then --, then every allowed path.
+/data/data/com.termux/files/usr/bin/coreutils --coreutils-prog=rm -f -- <path>
+```
+
+#### Failed to comply sample error
+
+This script fails to comply. `rm` is a plain argument, so `-f` is an option of the `coreutils` binary.
+
+```sh
+#!/bin/sh
+# safe-rm applet-origin
+# link: coreutils
+exec '/data/data/com.termux/files/usr/bin/coreutils' rm "$@"
+```
+
+`origin-rm -f -- <path>` then prints these two lines on stderr and exits non-zero. With the default `PREFIX` the lines are:
+
+```text
+/data/data/com.termux/files/usr/bin/coreutils: invalid option -- 'f'
+Try '/data/data/com.termux/files/usr/bin/coreutils --help' for more information.
+```
+
+Those two lines are Termux coreutils. They are not a refuse class, and they are not this program's `[ERROR]` line. The listed path stays. The guard **MUST NOT** exec that script. Setup **MUST** replace it with the complying sample. After the complying call, stderr does not contain `invalid option`. Proof: `TP-SRM-44`.
+
+BusyBox version and standalone-versus-multi-call detection are `requirement-shell-busybox-version`. This section owns the applet script (`busybox rm`, toybox `toybox rm`, and the coreutils samples). Ship unit `1.0.21` does not read or print the BusyBox version.
 
 A missing `$PREFIX/bin/rm` moves nothing. A second setup finds `origin-rm` already there, does not move it again, and replaces `$PREFIX/bin/safe-rm` when its bytes are not this program. A later `self-install` or `self-update` on Termux runs that setup. When `origin-rm` is already there it does not move it again and replaces `$PREFIX/bin/safe-rm` when its bytes are not the placed file. When `origin-rm` is absent, that place performs the first move. It does not call `sudo` and it does not write `/usr/bin/safe-rm`. Git Bash and Windows cmd do not run this Termux measure. Measure 1 still runs on those hosts (§2.0.5). Proof: `TP-SRM-30`.
 
@@ -159,7 +225,7 @@ Save `origin-rm` before any system path named `rm` is replaced:
 
 - On macOS (`uname -s` is `Darwin`), `${HOME}/.local/bin/origin-rm` is a program that execs `/bin/rm` with the same arguments. `/bin/rm` is never replaced, so that exec is Apple's remover.
 - On a host where measure 2 will replace `/bin/rm` or `/usr/bin/rm`, `${HOME}/.local/bin/origin-rm` is a copy of that original regular file, taken before the move. It **MUST NOT** be a script that execs `/bin/rm` or `/usr/bin/rm`. After the move those paths are the guard, and a script that called them would run this program again.
-- When that system `rm` is a symlink to BusyBox, or on Termux a symlink whose target name is `coreutils`, `toybox`, or `busybox`, the home `origin-rm` is a program that runs that applet's `rm`. It is not that symlink renamed.
+- When that system `rm` is a symlink to BusyBox, or on Termux a symlink whose target name is `coreutils`, `toybox`, or `busybox`, the home `origin-rm` is a program that runs that applet's `rm`. It is not that symlink renamed. The coreutils form is the sample in §2.0.3.
 
 On the reported Mac, `PATH` lists `${HOME}/.local/bin`, then the pyenv shims, then `/opt/homebrew/bin`, then `/bin`, then `/usr/local/bin`. The home guard has to be `${HOME}/.local/bin/rm` because that directory is ahead of `/bin`. A guard placed only in `/usr/local/bin` is behind `/bin` on that `PATH` and is not the `rm` the shell runs. Setup **MUST NOT** write the guard into the pyenv shims directory or into `/opt/homebrew/bin`.
 
@@ -189,6 +255,10 @@ When `--dry-run` is off and every path is allowed, exec one remover:
 3. Otherwise `${HOME}/.local/bin/origin-rm`.
 
 Pass every forwarded switch, in order, then `--`, then every allowed path. One command is one exec. **MUST NOT** exec `/usr/bin/rm`, `/bin/rm`, `$PREFIX/bin/rm`, or `${HOME}/.local/bin/rm`. On macOS the exec of Apple's `rm` happens inside `${HOME}/.local/bin/origin-rm`, not inside the guard.
+
+When `origin-rm` is the coreutils applet script this program wrote, the guard execs that binary as `coreutils --coreutils-prog=rm` and does not run the script. The written file and the failed-to-comply sample error are in §2.0.3. BusyBox and toybox stay `program rm`. Proof: `TP-SRM-44`.
+
+When that exec exits non-zero, the guard shows one error and hides the remover's own text. The sentence is `Due to protection, <path> cannot be removed and requested by <invoker>.` Several paths stay in that one sentence, separated by a comma and a space. The invoker is `$0`, the path this process was started as. The status is the remover's status. `--json` puts the same sentence in `message` and prints no human line. `--quiet` still shows the human line. A remove that exits 0 still shows the remover's own text. The listed path remains. Proof: `TP-SRM-43`.
 
 #### `restore`
 
@@ -257,7 +327,7 @@ The remover on this host accepts every switch in `origin-rm --help`, including c
 | `--dry-run` | On `rm`, or before or after the `safe-rm rm` verb | This guard's switch. Do not forward it. Do not exec `/usr/bin/origin-rm` or `/bin/origin-rm`. For each path, say whether it exists and whether removal is allowed |
 | `--` | On the remove argument list | End of options. Later operands are paths, even when a name starts with `-` |
 | Any other switch the remover accepts | On the remove argument list | Forward it unchanged, in the order given. A clustered short switch is one token: `-rf` is `-r` and `-f` together. A value glued with `=` stays on that token (`--interactive=never`, `--preserve-root=all`). The closed examples are `-f`, `--force`, `-i`, `-I`, `--interactive`, `--one-file-system`, `--no-preserve-root`, `--preserve-root`, `-r`, `-R`, `--recursive`, `-d`, `--dir`, `-v`, and `--verbose`. A switch not in that list is still forwarded, except a lifecycle verb switch in the next row |
-| Lifecycle verb, or the same word as a switch | On `safe-rm`, before `--`. On the command named `rm`, only the `--` form, and `-restore` | On `safe-rm`, the bare word and the `--` switch are the command, not a path. On the command named `rm`, the `--` switch is the command and the bare word is a path: `rm version` removes a link named `version`, and `rm --version` prints this version. The pairs are `help`/`--help`, `version`/`--version`, `about`/`--about`, `version-check`/`--version-check`, `self-update`/`--self-update`, `self-uninstall`/`--self-uninstall`, `self-install`/`--self-install`, `install`/`--install`, `menu`/`--menu`, `main`/`--main`, `setup`/`--setup`, `restore`/`--restore`, and `rm`/`--rm` (the last pair only when the command name is not already `rm`). The same bare-word split applies to every pair. `-restore` is the 2023 token for `restore` on both command names. A `--` switch removes nothing and does not exec the remover. Do not open the menu unless the command is `menu` or `main`. A `--` switch mixed with a path or a remover switch removes nothing and exits `1` |
+| Lifecycle verb, or the same word as a switch | On `safe-rm`, before `--`. On the command named `rm`, only the `--` form, and `-restore` | On `safe-rm`, the bare word and the `--` switch are the command, not a path. On the command named `rm`, the `--` switch is the command and the bare word is a path: `rm version` removes a link named `version`, and `rm --version` prints this version. `safe-rm about` is `rm --about`. The full pair list is `requirement-shell-multiple-appname`. This cell still owns forwarding. The pairs are `help`/`--help`, `version`/`--version`, `about`/`--about`, `version-check`/`--version-check`, `self-update`/`--self-update`, `self-uninstall`/`--self-uninstall`, `self-install`/`--self-install`, `install`/`--install`, `menu`/`--menu`, `main`/`--main`, `setup`/`--setup`, `restore`/`--restore`, and `rm`/`--rm` (the last pair only when the command name is not already `rm`). The same bare-word split applies to every pair. `-restore` is the 2023 token for `restore` on both command names. A `--` switch removes nothing and does not exec the remover. Do not open the menu unless the command is `menu` or `main`. A `--` switch mixed with a path or a remover switch removes nothing and exits `1` |
 | `--help`, `--version` | Same as the lifecycle row | This program's help and version. They are not forwarded. `origin-rm --help` and `origin-rm --version` are the remover's own text |
 | `--quiet`, `--json`, `--debug` | On `safe-rm`, or on the remove argument list as that whole token | This guard's switches. Do not forward them. On the command named `rm` they do not open the menu and they do not install |
 | `-q` | On a remove argument list with no lifecycle verb | Not stolen as quiet. The remover has no `-q`. Forward the token. Beside a lifecycle verb, `-q` is quiet |
@@ -334,7 +404,7 @@ A refused dry-run uses `"ok":"false"`, `"removed":"false"`, `"verdict":"refuse"`
 
 1. Check **both** `/usr/bin/rm` and `/bin/rm`. A directory with no `rm` is skipped. Setup **MUST NOT** stop at `/usr/bin` when `/bin/rm` is the `rm` people type, and **MUST NOT** stop at `/bin` when `/usr/bin/rm` is that file. When the two paths are the same file, one move covers both. When neither path has an `rm` that can be swapped, stop and move nothing.
 2. When `rm` in that directory is a regular file and `origin-rm` is absent, move `rm` to `origin-rm`.
-3. When `rm` is a symlink to BusyBox, do not rename that symlink to `origin-rm`. BusyBox chooses its applet from the file name, so a file named `origin-rm` would not remove anything. Write `origin-rm` so it runs `busybox rm`, then point `rm` at this program. `restore` puts that BusyBox symlink back and removes that `origin-rm`. On Termux the same rule covers a symlink whose target name is `coreutils`, `toybox`, or `busybox`: `origin-rm` runs that program's `rm`.
+3. When `rm` is a symlink to BusyBox, do not rename that symlink to `origin-rm`. BusyBox chooses its applet from the file name, so a file named `origin-rm` would not remove anything. Write `origin-rm` so it runs `busybox rm`, then point `rm` at this program. `restore` puts that BusyBox symlink back and removes that `origin-rm`. On Termux the same rule covers a symlink whose target name is `coreutils`, `toybox`, or `busybox`. The three files, and the error for a coreutils call that fails to comply, are the samples in §2.0.3.
 4. Copy this program to `safe-rm` in the directory that was swapped, mode `0755`. When that file is absent, this is the first copy. When that file is already present and its bytes differ, replace it with this program. Do not move `origin-rm` to do that. Do not create `rm` in a directory that had no `rm`.
 5. Point `rm` at `safe-rm`. If `rm` is missing after the move, or is a symlink that does not name this program, replace that link.
 
@@ -358,7 +428,7 @@ The caller is the nearest script path in the parent command. That is the file na
 
 #### Non-goals
 
-- Tests for this verb use `--dry-run`, except `TP-SRM-39` and `TP-SRM-41`. Those proofs exec a fixture `origin-rm` under `/tmp/safe-rm-swap.*` that exits 0 and does not unlink. The listed path remains. The host remover is not exec'd. A system directory cannot be removed by the suite.
+- Tests for this verb use `--dry-run`, except `TP-SRM-39`, `TP-SRM-41`, `TP-SRM-43`, and `TP-SRM-44`. `TP-SRM-39` and `TP-SRM-41` exec a fixture `origin-rm` under `/tmp/safe-rm-swap.*` that exits 0 and does not unlink. `TP-SRM-43` execs a fixture that exits non-zero, prints its own text, and does not unlink. `TP-SRM-44` execs a fixture `coreutils` that logs its arguments and does not unlink. The listed path remains. The host remover is not exec'd. A system directory cannot be removed by the suite.
 - The guard does not keep a database of paths.
 - Product sentences do not use the 2023 `printf` lines. They use `out_*`.
 
@@ -419,7 +489,7 @@ JSON `about` includes `"remove_guard":"on"` and `"dry_run_switch":"--dry-run"`.
 | `TP-SRM-26` | A second setup, after the fixture guard was replaced with a stub, writes this program back, does not move `origin-rm`, and the command named `rm` accepts `rm -rf --dry-run` of an allowed folder. The folder remains |
 | `TP-SRM-27` | `help`/`--help`, `version`/`--version`, and the other lifecycle pairs are one command on `safe-rm`. On the command named `rm`, `--version` prints this program's version and does not remove. A bare word, including a link named `version`, is a path under `--dry-run` and stays in place. A `--` switch and a path together remove nothing |
 | `TP-SRM-29` | Two fixture directories under `/tmp/safe-rm-swap.*`. An empty first directory does not stop setup. A regular `rm` in the second directory is moved. A BusyBox symlink in the second directory stays the BusyBox file; `origin-rm` there runs `busybox rm`, and `restore` puts the symlink back. Nothing in the fixture is executed. Neither path present moves nothing |
-| `TP-SRM-30` | Termux layout only. `SRM_TERMUX_PREFIX` is `/tmp/safe-rm-swap.*` and stands in for `/data/data/com.termux/files/usr`. Setup moves `$PREFIX/bin/rm` to `$PREFIX/bin/origin-rm` and points `rm` at `safe-rm`. A symlink to `toybox` or `coreutils` is not renamed; `origin-rm` runs that program's `rm`, and `restore` puts the symlink back. An empty `bin` moves nothing and does not say an admin login is required. A prefix outside `/tmp/safe-rm-swap.*` moves nothing. `/usr/bin/rm` stays. Nothing in the fixture is executed |
+| `TP-SRM-30` | Termux layout only. `SRM_TERMUX_PREFIX` is `/tmp/safe-rm-swap.*` and stands in for `/data/data/com.termux/files/usr`. Setup moves `$PREFIX/bin/rm` to `$PREFIX/bin/origin-rm` and points `rm` at `safe-rm`. A symlink to `toybox` or `coreutils` is not renamed. Toybox `origin-rm` runs `toybox rm`. Coreutils `origin-rm` runs `coreutils --coreutils-prog=rm`. A later setup rewrites a coreutils script that still uses the plain `rm` argument and does not replace the coreutils file. `restore` puts the symlink back. An empty `bin` moves nothing and does not say an admin login is required. A prefix outside `/tmp/safe-rm-swap.*` moves nothing. `/usr/bin/rm` stays. Nothing in the fixture is executed |
 | `TP-SRM-31` | Termux blacklist only. `SRM_TERMUX_PREFIX` is `/tmp/safe-rm-swap.*`. Dry-run refuses `$PREFIX`, `$PREFIX/bin` and a name inside it, and the exact directories `$PREFIX/etc`, `$PREFIX/var`, `$PREFIX/lib`, `$PREFIX/lib64`, `$PREFIX/opt`, `$PREFIX/sbin`, and `$PREFIX/boot`. Each of those paths remains. Dry-run allows `$PREFIX/share`, `$PREFIX/include`, `$PREFIX/tmp`, `$PREFIX/libexec`, `$PREFIX/var/log`, and a name inside `$PREFIX/sbin`. Those paths remain. The command named `rm` with `rm -rf $PREFIX/var --dry-run` refuses and the directory remains. Without that test variable, the scratch `$PREFIX/var` is allowed and `/var` is still refused. Nothing in the fixture is executed |
 | `TP-SRM-32` | Layout only, under `/tmp/safe-rm-swap.*`, with `HOME` set inside that test file and not by `tests/run_dry_run.sh`. `self-install` runs setup: a regular `rm` moves to `origin-rm` and `rm` points at the placed file. A second `self-install` replaces a stub guard and does not move `origin-rm`. An already-current `self-update` does the same with the placed file, not an older `$0`. A newer `self-update` copies that newer file onto the guard. On Termux, `self-install` runs the `$PREFIX/bin` setup and leaves `/usr/bin/rm` in place. Nothing in the fixture is executed |
 | `TP-SRM-33` | §2.0.5 measure 1 as ship unit `1.0.11`. `HOME` is inside `/tmp/safe-rm-swap.*`. Profile-ensure creates a missing `.profile` that sources `.bashrc` and leaves an existing body. Path-ensure names `${HOME}/.local/bin` once in `.bashrc`. A second run does not append again. `sudo` is not called. Nothing is executed |
@@ -431,6 +501,8 @@ JSON `about` includes `"remove_guard":"on"` and `"dry_run_switch":"--dry-run"`.
 | `TP-SRM-39` | With `--verbal`, a finished remove names the caller and each path. On a terminal those names are italic. `--json` uses the same sentence with no italic and without `--verbal`. `--quiet` hides the human line. A refused path does not exec the remover. The fixture `origin-rm` under `/tmp/safe-rm-swap.*` exits 0 and does not unlink. The listed path remains. `/usr/bin/rm` stays |
 | `TP-SRM-41` | Without `--verbal`, a finished remove prints no human success line and no `[OK]`. The fixture still receives the path and does not receive `--verbal`. `--verbal` before `rm` shows the line and is not forwarded. `--verbal` with `--quiet` still hides the line. `--json` without `--verbal` keeps the sentence and has no `[OK]`. The listed path remains |
 | `TP-SRM-42` | `INT`, `HUP`, or `TERM` during the remove leaves the process with status `1` and says a signal interrupted the remove check. The sentence is not an empty path. Stderr does not name `/flags` or `/path.N`. A scratch directory removed while the check is in progress says the scratch directory is gone, and that is not class `DENY-EMPTY`. The cache leaf is mode `0700` while the process is alive and is gone after exit. The listed path remains. Nothing is executed |
+| `TP-SRM-43` | When the fixture `origin-rm` under `/tmp/safe-rm-swap.*` exits non-zero, stderr is one line: `Due to protection, <path> cannot be removed and requested by <invoker>.` The invoker is `$0`. Two paths stay in that one line. The fixture's own text is not shown. The status is the fixture's status. `--json` puts the same sentence in `message` and prints no human line. `--quiet` still shows the line. The listed path remains. The host remover is not exec'd |
+| `TP-SRM-44` | An origin script that runs `coreutils rm` is not executed. The guard execs that coreutils binary as `coreutils --coreutils-prog=rm` and forwards `-f` and the path. Stderr does not say `invalid option`. The fixture logs its arguments and does not unlink. The listed path remains |
 | `TP-SRM-34` | §2.0.5 measure 2 under `/tmp/safe-rm-swap.*` with a sudo stand-in. The real `sudo` is not run and the host `/bin` and `/usr/bin` are not written. Linux: measure 1 finishes, then the stand-in runs measure 2 only. Darwin: the stand-in is not called and the fixture `/bin/rm` stays. A BusyBox symlink is not renamed. Nothing is executed |
 | `TP-SRM-28` | `help` says a local `install` copies this file into `/usr/local/bin/` or `${HOME}/.local/bin/` and does not download |
 | `TP-SRM-18` | `about` includes `Remove guard:` |
@@ -445,12 +517,12 @@ Runner: `tests/run_dry_run.sh`. Its swap block points `HOME` at `/tmp/safe-rm-pl
 | Product | `safe-rm` |
 | Ship unit | `src/safe-rm` |
 | Companion | `src/safe-rm.sha256` |
-| Version | `1.0.20` |
+| Version | `1.0.22` |
 | Prefix | `srm_` |
 | Type 0 lifecycle | Kept in full (self-install, self-update, self-uninstall, version, about, help, numbered menu, `out_*`). The 2023 setup is kept as well: `origin-rm`, `rm` → this program, `restore`, `reset` |
 | Channel default | `REPO_USER=cloudgen`, `REPO_NAME=safe-rm`, `SCRIPT_RELPATH=src/safe-rm` |
 | Dispatcher anchors | Basename `rm` routes to `srm_cmd_rm` before the menu. `safe-rm rm` is the same remove. `--dry-run` is not forwarded |
-| Honesty | The two-layer setup is **implemented** in ship unit `1.0.11`. Measure 1 writes `${HOME}/.local/bin` as this login, then measure 2. Linux measure 2 re-execs this program through `sudo` when the invoker is not root (`SRM_SUDO` in tests; the default is `sudo`). macOS, Termux, Git Bash, and Windows cmd do not call `sudo`. macOS does not move `/bin/rm`. The saved original is named `origin-rm`. Profile-ensure creates a missing `.profile` that sources `.bashrc`. Ship unit `1.0.12` writes the one-directory user-bin line on `.bashrc`, `.zshenv`, and Fish. The §2.7 block that puts `/usr/local/bin` next, on `.zshrc` and `.profile` as well, is **not implemented** yet (`TP-SRM-35` TODO). Termux `$PREFIX/bin` still has no `sudo`. Tests pass `SRM_SWAP_ROOT=/tmp/safe-rm-swap.*` or `SRM_TERMUX_PREFIX=/tmp/safe-rm-swap.*` so they never touch the host `/usr/bin` or `/bin`. Dry-run never execs the remover. `TP-SRM-33` and `TP-SRM-34` are in `tests/test_two_layer.sh`. Ship unit `1.0.12` sets the remove-check scratch directory to mode `0700` after `mktemp -d` (`TP-SRM-36`). Ship unit `1.0.13` refuses an operand whose final component is `.` or `..` when that resolved directory would otherwise be allowed (`TP-SRM-37`). Account-home lookup uses `grep -Fxq` and falls back to a read loop when `grep` fails. Ship unit `1.0.14` adds `reset`: when `origin-rm` exists, root or the Linux `sudo` re-exec points the system `rm` at it and leaves `origin-rm` and `safe-rm` (`TP-SRM-38`). Ship unit `1.0.15` names the caller and each path on a finished remove. On a terminal those names are italic. A sourced file with no path in the shell command is reported as that shell. `TP-SRM-39` execs a fixture `origin-rm` under `/tmp/safe-rm-swap.*` that exits 0 and does not unlink. Ship unit `1.0.16` checks the temp maker before `mktemp -d`. When that program is absent or cannot create the directory, the scratch directory is a mode-`0700` subdirectory of the cache folder (`TP-SRM-40`). Ship unit `1.0.17` hides the finished-remove success line unless `--verbal`. `--quiet` still hides it. `--json` still carries the plain sentence (`TP-SRM-41`). Ship unit `1.0.18` leaves the process on `INT`, `HUP`, or `TERM` during a remove. A missing scratch directory is not class `DENY-EMPTY`. The process removes its cache leaf on exit (`TP-SRM-42`). Ship unit `1.0.19` does not read `/etc/passwd` or `getent passwd` to build the refusal list. The login home, `/home`, and a folder under `/home` outside this login stay refused (`TP-SRM-09`, `TP-SRM-20`). Ship unit `1.0.20` adds front row **5**. The menu copy is `requirement-shell-cli-language.md`, not this file |
+| Honesty | The two-layer setup is **implemented** in ship unit `1.0.11`. Measure 1 writes `${HOME}/.local/bin` as this login, then measure 2. Linux measure 2 re-execs this program through `sudo` when the invoker is not root (`SRM_SUDO` in tests; the default is `sudo`). macOS, Termux, Git Bash, and Windows cmd do not call `sudo`. macOS does not move `/bin/rm`. The saved original is named `origin-rm`. Profile-ensure creates a missing `.profile` that sources `.bashrc`. Ship unit `1.0.12` writes the one-directory user-bin line on `.bashrc`, `.zshenv`, and Fish. The §2.7 block that puts `/usr/local/bin` next, on `.zshrc` and `.profile` as well, is **not implemented** yet (`TP-SRM-35` TODO). Termux `$PREFIX/bin` still has no `sudo`. Tests pass `SRM_SWAP_ROOT=/tmp/safe-rm-swap.*` or `SRM_TERMUX_PREFIX=/tmp/safe-rm-swap.*` so they never touch the host `/usr/bin` or `/bin`. Dry-run never execs the remover. `TP-SRM-33` and `TP-SRM-34` are in `tests/test_two_layer.sh`. Ship unit `1.0.12` sets the remove-check scratch directory to mode `0700` after `mktemp -d` (`TP-SRM-36`). Ship unit `1.0.13` refuses an operand whose final component is `.` or `..` when that resolved directory would otherwise be allowed (`TP-SRM-37`). Account-home lookup uses `grep -Fxq` and falls back to a read loop when `grep` fails. Ship unit `1.0.14` adds `reset`: when `origin-rm` exists, root or the Linux `sudo` re-exec points the system `rm` at it and leaves `origin-rm` and `safe-rm` (`TP-SRM-38`). Ship unit `1.0.15` names the caller and each path on a finished remove. On a terminal those names are italic. A sourced file with no path in the shell command is reported as that shell. `TP-SRM-39` execs a fixture `origin-rm` under `/tmp/safe-rm-swap.*` that exits 0 and does not unlink. Ship unit `1.0.16` checks the temp maker before `mktemp -d`. When that program is absent or cannot create the directory, the scratch directory is a mode-`0700` subdirectory of the cache folder (`TP-SRM-40`). Ship unit `1.0.17` hides the finished-remove success line unless `--verbal`. `--quiet` still hides it. `--json` still carries the plain sentence (`TP-SRM-41`). Ship unit `1.0.18` leaves the process on `INT`, `HUP`, or `TERM` during a remove. A missing scratch directory is not class `DENY-EMPTY`. The process removes its cache leaf on exit (`TP-SRM-42`). Ship unit `1.0.19` does not read `/etc/passwd` or `getent passwd` to build the refusal list. The login home, `/home`, and a folder under `/home` outside this login stay refused (`TP-SRM-09`, `TP-SRM-20`). Ship unit `1.0.20` adds front row **5**. The menu copy is `requirement-shell-cli-language.md`, not this file. Ship unit `1.0.21` shows one error when the remover exits non-zero: `Due to protection, <path> cannot be removed.` The remover's own text is not shown (`TP-SRM-43`). Termux coreutils is called as `coreutils --coreutils-prog=rm`. A script that still runs `coreutils rm` is rewritten on setup, and a remove uses the corrected call (`TP-SRM-44`). The complying script and the failed-to-comply error `invalid option -- 'f'` are the samples in §2.0.3. BusyBox version and standalone-versus-multi-call detection are `requirement-shell-busybox-version`. Ship unit `1.0.21` does not read or print that version. §2.0.3 still owns the applet script. Alpine BusyBox path layout is `requirement-shell-alpine-busybox`. §2.0.2 still owns that before/after table. Ship unit `1.0.21` already follows it (`TP-SRM-29`). Ship unit `1.0.22` names the invoker in the protection error: `Due to protection, <path> cannot be removed and requested by <invoker>.` The invoker is `$0` (`TP-SRM-43`). The interactive no-command route for this well-known shell, when `$0` contains the program name, is `requirement-shell-zero-cli-verb`. Ship unit `1.0.22` already opens the numbered menu on that line. The two start names, and the verb-to-switch pairs (`safe-rm about` is `rm --about`), are `requirement-shell-multiple-appname`. §2.1.1 still owns forwarding. Ship unit `1.0.22` already follows that pair table |
 
 ---
 
@@ -490,6 +562,11 @@ Runner: `tests/run_dry_run.sh`. Its swap block points `HOME` at `/tmp/safe-rm-pl
 21. Allow an operand whose final component is `.` or `..` when the resolved directory would otherwise be allowed. The operator names the directory.
 22. On `reset`, create an `rm` link when `origin-rm` is absent, move or remove `origin-rm`, or remove `safe-rm`. A login that is not root does not rewrite `/usr/bin/rm` or `/bin/rm`.
 23. Return from an `INT`, `HUP`, or `TERM` handler into the remove. Redirect to `${SRM_WORK}/flags` or `${SRM_WORK}/path.N` when `SRM_WORK` is empty. Call that failure `DENY-EMPTY`. Leave this process's cache leaf in place after exit, or remove `$HOME`, a cache parent, or a path that contains `..` while cleaning up.
+24. On Termux, write or exec `coreutils rm`. The complying sample is `coreutils --coreutils-prog=rm`. The failed-to-comply sample error is `invalid option -- 'f'` and the following try-help line. BusyBox and toybox stay `program rm`.
+25. Read the BusyBox version from `busybox rm --version`, or pass `--coreutils-prog` to BusyBox. The version line is the first line of `busybox` with no arguments (`requirement-shell-busybox-version`). A standalone applet is its own executable and is not wrapped as `busybox rm`. Ship unit `1.0.21` does not read or print that version.
+26. On Alpine, stop because `/usr/bin` has no `rm` while `/bin/rm` exists, create `/usr/bin/rm` when it was absent, or rename the BusyBox symlink to `origin-rm`. The path table stays §2.0.2 (`requirement-shell-alpine-busybox`). A host where `/bin` and `/usr/bin` are the same directory stays on §2.0.1. Ship unit `1.0.21` already follows the Alpine table.
+27. Treat `--debug` with no command as a different command, or skip the numbered menu on an interactive no-command line whose start name contains the program name. That shell row is `requirement-shell-zero-cli-verb`. Ship unit `1.0.22` already opens the menu. Basename `rm` stays the remove (§2.1.1).
+28. Accept a bare command word on the command named `rm`, or reject `rm --about` (and the same `--` form of every other command word). That pair table is `requirement-shell-multiple-appname`. `safe-rm about` stays `about`. Ship unit `1.0.22` already follows it.
 
 **Violating this rule is a critical remove-guard regression.**
 
@@ -504,6 +581,11 @@ This product may run on Termux, Git Bash, Windows cmd, or the same class (this l
 | MUST | MUST NOT |
 |------|----------|
 | On Termux, move `$PREFIX/bin/rm` as this login and leave `/usr/bin/rm` and `/bin/rm` untouched | Call `sudo` on Termux, macOS, Git Bash, or Windows cmd |
+| On Termux, call coreutils as `coreutils --coreutils-prog=rm` (§2.0.3 sample) | Call it as `coreutils rm`. That fails to comply. Termux prints `invalid option -- 'f'` |
+| Read a later BusyBox version from `busybox` with no arguments (`requirement-shell-busybox-version`) | Read it from `busybox rm --version`, or pass `--coreutils-prog` to BusyBox |
+| On Alpine, check `/bin/rm` and `/usr/bin/rm`. Leave an absent `/usr/bin/rm` absent. Write `/bin/origin-rm` so it runs `busybox rm` (`requirement-shell-alpine-busybox`) | Stop because `/usr/bin` has no `rm` while `/bin/rm` exists. Create `/usr/bin/rm`. Rename the BusyBox symlink to `origin-rm` |
+| On an interactive no-command line whose start name contains the program name, open the numbered menu (`requirement-shell-zero-cli-verb`) | Count `--debug` as a command, or open that menu for `--json` with no command |
+| On the command named `rm`, accept `rm --about` as `about` (`requirement-shell-multiple-appname`) | Accept the bare word `rm about` as that page |
 | On Termux, refuse `$PREFIX/var` and the other §2.0.4 rows | Allow `$PREFIX/var`, or refuse a folder inside `$PREFIX/var` |
 | Run measure 1 on Git Bash, Windows cmd, and macOS | Run measure 2, or call `sudo`, on those hosts |
 | Keep `--dry-run` as a local check | Wrap `apt` or `pkg` from this verb |
@@ -515,6 +597,10 @@ This product may run on Termux, Git Bash, Windows cmd, or the same class (this l
 | Artifact | Role |
 |----------|------|
 | `docs/requirements/requirement-shell-cli-interface.md` | Type 0 verbs and the pointer at this file |
+| `docs/requirements/requirement-shell-busybox-version.md` | BusyBox version line and standalone applet. Ship unit `1.0.21` does not read or print that version |
+| `docs/requirements/requirement-shell-alpine-busybox.md` | Alpine different-path BusyBox layout. §2.0.2 still owns the before/after table. Ship unit `1.0.21` already follows it |
+| `docs/requirements/requirement-shell-zero-cli-verb.md` | Interactive no-command route for this well-known shell when `$0` contains the program name. Ship unit `1.0.22` already opens the numbered menu |
+| `docs/requirements/requirement-shell-multiple-appname.md` | Two start names. `safe-rm about` is `rm --about`. §2.1.1 still owns forwarding. Ship unit `1.0.22` already follows the pair table |
 | `docs/requirements/requirement-shell-output-requirements.md` | `out_*` printer |
 | `docs/requirements/index.md` | Registry |
 | `src/safe-rm` | Implementation |
@@ -552,7 +638,14 @@ This product may run on Termux, Git Bash, Windows cmd, or the same class (this l
 | 2026-09-30 | 1.2.19: `INT`, `HUP`, and `TERM` during a remove remove the scratch directory and leave the process with status `1`. A missing scratch directory is not class `DENY-EMPTY`. The process removes its cache leaf on exit. `TP-SRM-42`. Ship unit `1.0.18`. |
 | 2026-09-30 | 1.2.20: The remove check does not read `/etc/passwd` or `getent passwd` to build a refusal list. An account home is not refused for appearing in the password database. The login home, a directory that contains that home, `/home`, and a path under `/home` outside this login stay refused. A named folder inside the login home stays allowed. `TP-SRM-09`. `TP-SRM-20`. Ship unit `1.0.19`. |
 | 2026-10-02 | 1.2.21: Front row **5** is the menu language. The copy is `requirement-shell-cli-language.md`. This file does not own those strings. Ship unit `1.0.20`. |
+| 2026-10-07 | 1.2.22: When the remover exits non-zero, one error says `Due to protection, <path> cannot be removed.` Several paths stay in that sentence. The remover's own text is not shown. `--quiet` still shows the line. `--json` uses the same sentence. `TP-SRM-43`. Termux coreutils is `coreutils --coreutils-prog=rm`. `coreutils rm -f` warns `invalid option -- 'f'`. A later setup rewrites that script. A remove uses the corrected call. `TP-SRM-44`. Ship unit `1.0.21`. |
+| 2026-10-07 | 1.2.23: §2.0.3 sample code for Termux coreutils, toybox, and BusyBox. The complying coreutils line is `coreutils --coreutils-prog=rm`. The failed-to-comply sample error is `invalid option -- 'f'` and the try-help line. Ship unit stays `1.0.21`. |
+| 2026-10-07 | 1.2.24: BusyBox version and standalone-versus-multi-call detection are `requirement-shell-busybox-version`. This file still owns the applet script. Ship unit `1.0.21` does not read or print the BusyBox version. |
+| 2026-10-07 | 1.2.25: Alpine BusyBox path layout is `requirement-shell-alpine-busybox`. §2.0.2 still owns the before/after table. Ship unit `1.0.21` already follows it. |
+| 2026-10-07 | 1.2.26: The protection error is `Due to protection, <path> cannot be removed and requested by <invoker>.` The invoker is `$0`. Several paths stay in that sentence. Ship unit `1.0.22`. `TP-SRM-43`. |
+| 2026-10-07 | 1.2.27: The interactive no-command route for this well-known shell, when `$0` contains the program name, is `requirement-shell-zero-cli-verb`. Ship unit `1.0.22` already opens the numbered menu. `--debug` is still no command. |
+| 2026-10-07 | 1.2.28: The two start names and the verb-to-switch pairs are `requirement-shell-multiple-appname`. `safe-rm about` is `rm --about`. §2.1.1 still owns forwarding. Ship unit `1.0.22` already follows the pair table. |
 
-**Last Updated**: 2026-10-02
+**Last Updated**: 2026-10-07
 **Owner**: safe-rm project maintainers
 **Alignment**: Registry `docs/requirements/index.md`; CIAO (https://github.com/cloudgen/ciao); CIAO-Lite (https://github.com/cloudgen/ciao-lite).

@@ -1,7 +1,8 @@
 #!/bin/sh
-# Domain suite for safe-rm. Remove checks use --dry-run, except TP-SRM-39.
-# That check points SRM_SWAP_ROOT at /tmp/safe-rm-swap.* whose origin-rm
-# exits 0 and does not unlink. The listed path remains.
+# Domain suite for safe-rm. Remove checks use --dry-run, except TP-SRM-39,
+# TP-SRM-41, TP-SRM-43, and TP-SRM-44. Those checks use a fixture under
+# /tmp/safe-rm-swap.* that does not unlink. TP-SRM-43's origin-rm exits
+# non-zero. TP-SRM-44's coreutils logs its arguments. The listed path remains.
 # The swap block points HOME at /tmp/safe-rm-place.* and restores the login
 # HOME before later checks.
 set -u
@@ -1757,6 +1758,19 @@ for _kind in toybox coreutils; do
     assert_contains "TP-SRM-30 ${_kind} link target" "$(readlink "$KD/bin/rm")" "${KD}/bin/safe-rm"
     assert_contains "TP-SRM-30 ${_kind} origin marker" "$(cat "$KD/bin/origin-rm")" "safe-rm applet-origin"
     assert_contains "TP-SRM-30 ${_kind} origin runs rm" "$(cat "$KD/bin/origin-rm")" "${KD}/bin/${_kind}"
+    if [ "${_kind}" = "coreutils" ]; then
+        assert_contains "TP-SRM-30 coreutils uses --coreutils-prog" "$(cat "$KD/bin/origin-rm")" "--coreutils-prog=rm"
+        printf '%s\n' '#!/bin/sh' '# safe-rm applet-origin' '# link: coreutils' "exec '${KD}/bin/coreutils' rm \"\$@\"" > "$KD/bin/origin-rm"
+        chmod 0755 "$KD/bin/origin-rm"
+        out=$(SRM_TERMUX_PREFIX="$KD" sh "$SAFE_RM" setup 2>"$err")
+        ec=$?
+        assert_eq "TP-SRM-30 coreutils refresh exit" 0 "$ec"
+        assert_contains "TP-SRM-30 coreutils refresh rewrites the call" "$(cat "$KD/bin/origin-rm")" "--coreutils-prog=rm"
+        assert_not_contains "TP-SRM-30 coreutils refresh drops plain rm" "$(cat "$KD/bin/origin-rm")" "coreutils' rm"
+        assert_eq "TP-SRM-30 coreutils refresh left the applet" "$kd_before" "$(stat -c '%d:%i' "$KD/bin/coreutils" 2>/dev/null || true)"
+    else
+        assert_not_contains "TP-SRM-30 ${_kind} is not coreutils prog" "$(cat "$KD/bin/origin-rm")" "--coreutils-prog"
+    fi
     assert_eq "TP-SRM-30 ${_kind} inode unchanged" "$kd_before" "$(stat -c '%d:%i' "$KD/bin/${_kind}" 2>/dev/null || true)"
     assert_eq "TP-SRM-30 ${_kind} left system rm" "$usr_before" "$(stat -c '%d:%i' /usr/bin/rm 2>/dev/null || true)"
     out=$(SRM_TERMUX_PREFIX="$KD" sh "$SAFE_RM" restore 2>"$err")
@@ -2092,6 +2106,120 @@ case "$REPORT_SWAP" in
         ;;
 esac
 unset REPORT_SWAP usr_before
+
+# TP-SRM-43. The remover exits non-zero. One error names the path and $0.
+# The fixture's own text is not shown. The listed path remains.
+REPORT_SWAP=$(mktemp -d /tmp/safe-rm-swap.XXXXXX) || exit 2
+cat > "$REPORT_SWAP/origin-rm" << EOF
+#!/bin/sh
+printf '%s\n' "\$@" >> "${REPORT_SWAP}/stub.log"
+printf '%s\n' "invalid option -- f" >&2
+exit 3
+EOF
+chmod 0755 "$REPORT_SWAP/origin-rm"
+printf 'keep\n' > "$REPORT_SWAP/leaf"
+printf 'keep\n' > "$REPORT_SWAP/leaf-b"
+
+out=$(SRM_SWAP_ROOT="$REPORT_SWAP" sh "$SAFE_RM" rm -f -- "$REPORT_SWAP/leaf" 2>"$err")
+ec=$?
+assert_eq "TP-SRM-43 exit is the remover status" 3 "$ec"
+assert_eq "TP-SRM-43 stdout empty" "" "$out"
+assert_eq "TP-SRM-43 one protection line" "[ERROR] Due to protection, ${REPORT_SWAP}/leaf cannot be removed and requested by ${SAFE_RM}." "$(cat "$err")"
+assert_not_contains "TP-SRM-43 hides the remover text" "$(cat "$err")" "invalid option"
+assert_not_contains "TP-SRM-43 drops the old remover sentence" "$(cat "$err")" "The remover failed"
+if [ -f "$REPORT_SWAP/leaf" ]; then
+    t_pass "TP-SRM-43 leaf still exists"
+else
+    t_fail "TP-SRM-43 leaf was removed"
+fi
+assert_contains "TP-SRM-43 fixture received -f" "$(cat "$REPORT_SWAP/stub.log" 2>/dev/null || true)" "-f"
+assert_contains "TP-SRM-43 fixture received the path" "$(cat "$REPORT_SWAP/stub.log" 2>/dev/null || true)" "$REPORT_SWAP/leaf"
+
+: > "$REPORT_SWAP/stub.log"
+out=$(SRM_SWAP_ROOT="$REPORT_SWAP" sh "$SAFE_RM" rm -- "$REPORT_SWAP/leaf" "$REPORT_SWAP/leaf-b" 2>"$err")
+ec=$?
+assert_eq "TP-SRM-43 two paths exit" 3 "$ec"
+assert_eq "TP-SRM-43 two paths one line" "[ERROR] Due to protection, ${REPORT_SWAP}/leaf, ${REPORT_SWAP}/leaf-b cannot be removed and requested by ${SAFE_RM}." "$(cat "$err")"
+if [ -f "$REPORT_SWAP/leaf-b" ]; then
+    t_pass "TP-SRM-43 second leaf still exists"
+else
+    t_fail "TP-SRM-43 second leaf was removed"
+fi
+
+out=$(SRM_SWAP_ROOT="$REPORT_SWAP" sh "$SAFE_RM" rm --json -- "$REPORT_SWAP/leaf" 2>"$err")
+ec=$?
+assert_eq "TP-SRM-43 json exit" 3 "$ec"
+assert_contains "TP-SRM-43 json sentence" "$out" "Due to protection, ${REPORT_SWAP}/leaf cannot be removed and requested by ${SAFE_RM}."
+assert_not_contains "TP-SRM-43 json has no ERROR mark" "$out" "[ERROR]"
+assert_not_contains "TP-SRM-43 json stderr has no remover text" "$(cat "$err")" "invalid option"
+assert_not_contains "TP-SRM-43 json hides the human line" "$(cat "$err")" "Due to protection"
+if [ -f "$REPORT_SWAP/leaf" ]; then
+    t_pass "TP-SRM-43 json leaf still exists"
+else
+    t_fail "TP-SRM-43 json leaf was removed"
+fi
+
+out=$(SRM_SWAP_ROOT="$REPORT_SWAP" sh "$SAFE_RM" rm --quiet -- "$REPORT_SWAP/leaf" 2>"$err")
+ec=$?
+assert_eq "TP-SRM-43 quiet exit" 3 "$ec"
+assert_eq "TP-SRM-43 quiet still shows the line" "[ERROR] Due to protection, ${REPORT_SWAP}/leaf cannot be removed and requested by ${SAFE_RM}." "$(cat "$err")"
+if [ -f "$REPORT_SWAP/leaf" ]; then
+    t_pass "TP-SRM-43 quiet leaf still exists"
+else
+    t_fail "TP-SRM-43 quiet leaf was removed"
+fi
+
+case "$REPORT_SWAP" in
+    /tmp/safe-rm-swap.*)
+        scratch_rm -rf -- "$REPORT_SWAP"
+        ;;
+esac
+unset REPORT_SWAP usr_before
+
+# TP-SRM-44. Termux coreutils warns "invalid option -- 'f'" when a script
+# runs `coreutils rm -f`. The guard calls `coreutils --coreutils-prog=rm`.
+# The fixture logs its arguments and does not unlink. The listed path remains.
+REPORT_SWAP=$(mktemp -d /tmp/safe-rm-swap.XXXXXX) || exit 2
+cat > "$REPORT_SWAP/coreutils" << EOF
+#!/bin/sh
+printf '%s\n' "\$@" >> "${REPORT_SWAP}/stub.log"
+if [ "\${1-}" != "--coreutils-prog=rm" ]; then
+    printf '%s\n' "invalid option -- f" >&2
+    exit 1
+fi
+exit 0
+EOF
+chmod 0755 "$REPORT_SWAP/coreutils"
+cat > "$REPORT_SWAP/origin-rm" << EOF
+#!/bin/sh
+# safe-rm applet-origin
+# link: coreutils
+exec '${REPORT_SWAP}/coreutils' rm "\$@"
+EOF
+chmod 0755 "$REPORT_SWAP/origin-rm"
+printf 'keep\n' > "$REPORT_SWAP/leaf"
+
+out=$(SRM_SWAP_ROOT="$REPORT_SWAP" sh "$SAFE_RM" rm -f -- "$REPORT_SWAP/leaf" 2>"$err")
+ec=$?
+assert_eq "TP-SRM-44 exit" 0 "$ec"
+assert_eq "TP-SRM-44 stdout empty" "" "$out"
+assert_not_contains "TP-SRM-44 no Termux warning" "$(cat "$err")" "invalid option"
+assert_not_contains "TP-SRM-44 success is not a protection error" "$(cat "$err")" "Due to protection"
+assert_contains "TP-SRM-44 calls --coreutils-prog" "$(cat "$REPORT_SWAP/stub.log" 2>/dev/null || true)" "--coreutils-prog=rm"
+assert_contains "TP-SRM-44 forwards -f" "$(cat "$REPORT_SWAP/stub.log" 2>/dev/null || true)" "-f"
+assert_contains "TP-SRM-44 forwards the path" "$(cat "$REPORT_SWAP/stub.log" 2>/dev/null || true)" "$REPORT_SWAP/leaf"
+if [ -f "$REPORT_SWAP/leaf" ]; then
+    t_pass "TP-SRM-44 leaf still exists"
+else
+    t_fail "TP-SRM-44 leaf was removed"
+fi
+
+case "$REPORT_SWAP" in
+    /tmp/safe-rm-swap.*)
+        scratch_rm -rf -- "$REPORT_SWAP"
+        ;;
+esac
+unset REPORT_SWAP
 
 printf '\n== summary ==\n'
 printf 'PASS=%s FAIL=%s\n' "$PASS" "$FAIL"

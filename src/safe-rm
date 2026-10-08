@@ -13,6 +13,8 @@
 # - requirement-shell-cli-interface.md
 # - requirement-shell-cli-self-install.md    (self-install; $0 copy vs download; dest 0755/0700)
 # - requirement-shell-cli-zero-arguments.md  (TTY empty argv = menu; off-TTY Type O ensure)
+# - requirement-shell-zero-cli-verb.md       (0-argv excluding --debug; this shell opens the menu)
+# - requirement-shell-multiple-appname.md    (safe-rm about is rm --about; a bare word on rm is a path)
 # - requirement-shell-cli-default-interaction.md  (numbered TTY menu)
 # - requirement-shell-cli-language.md         (menu 5; block 50-69)
 # - requirement-shell-cli-storage.md         (cache folder + persistence; about fields)
@@ -51,8 +53,8 @@ APP_NAME="safe-rm"
 : "${SHORT_DESCRIPTION:=${APP_DESC}}"
 : "${DESCRIPTION:=POSIX /bin/sh program you install for yourself. It keeps self-install and self-update, and it refuses to remove the login home itself, /home, another login's folder under /home, /usr/bin, or other system directories. A named folder inside the login home, such as a cache directory, may be removed. --dry-run reports whether a path exists and whether removal is allowed, and removes nothing.}"
 # Product version SSOT (semver). Extractors use: grep '^VERSION="'
-VERSION="1.0.20"
-: "${VERSION:=1.0.19}"
+VERSION="1.0.22"
+: "${VERSION:=1.0.22}"
 
 # Runtime flags (safe defaults)
 : "${QUIET:=0}"
@@ -4296,7 +4298,15 @@ srm_install_busybox_origin() {
         _bo_mark='safe-rm applet-origin'
         _bo_msg="Kept ${_bo_kind} rm as ${_bo_origin}"
     fi
-    if ! printf '%s\n' '#!/bin/sh' "# ${_bo_mark}" "# link: ${_bo_text}" "exec '${_bo_abs}' rm \"\$@\"" > "${_bo_tmp}"; then
+    # Termux coreutils warns "invalid option -- 'f'" for `coreutils rm -f`.
+    # The multi-call form is `coreutils --coreutils-prog=rm`. BusyBox and
+    # toybox still take the applet name as a plain argument.
+    if [ "${_bo_kind}" = "coreutils" ]; then
+        _bo_exec="exec '${_bo_abs}' --coreutils-prog=rm \"\$@\""
+    else
+        _bo_exec="exec '${_bo_abs}' rm \"\$@\""
+    fi
+    if ! printf '%s\n' '#!/bin/sh' "# ${_bo_mark}" "# link: ${_bo_text}" "${_bo_exec}" > "${_bo_tmp}"; then
         unlink -- "$_bo_tmp" 2>/dev/null || unlink "$_bo_tmp" 2>/dev/null || true
         out_die "Could not write ${_bo_origin}. Nothing else was changed."
     fi
@@ -4306,8 +4316,52 @@ srm_install_busybox_origin() {
         out_die "Could not write ${_bo_origin}. Nothing else was changed."
     fi
     out_info "${_bo_msg}"
-    unset _bo_origin _bo_text _bo_abs _bo_kind _bo_dir _bo_tmp _bo_mark _bo_msg
+    unset _bo_origin _bo_text _bo_abs _bo_kind _bo_dir _bo_tmp _bo_mark _bo_msg _bo_exec
     return 0
+}
+
+# Absolute coreutils path when $1 is the applet script this program wrote
+# for coreutils. Empty otherwise. Class B.
+srm_coreutils_prog_bin() {
+    _cp=${1-}
+    [ -n "${_cp}" ] || return 1
+    [ -f "${_cp}" ] || return 1
+    [ -L "${_cp}" ] && return 1
+    grep -q 'safe-rm applet-origin' "${_cp}" 2>/dev/null || return 1
+    _cp_link=$(sed -n 's/^# link: //p' "${_cp}" | head -n 1)
+    _cp_base=${_cp_link##*/}
+    if [ "${_cp_base}" != "coreutils" ]; then
+        unset _cp _cp_link _cp_base
+        return 1
+    fi
+    _cp_bin=$(sed -n "s/^exec '\\([^']*\\)'.*/\\1/p" "${_cp}" | head -n 1)
+    if [ -z "${_cp_bin}" ] || [ ! -f "${_cp_bin}" ]; then
+        unset _cp _cp_link _cp_base _cp_bin
+        return 1
+    fi
+    printf '%s\n' "${_cp_bin}"
+    unset _cp _cp_link _cp_base _cp_bin
+    return 0
+}
+
+# Rewrite a coreutils applet script that still runs `coreutils rm`.
+# A moved binary is left alone. A script that already uses
+# --coreutils-prog=rm is left alone.
+srm_refresh_coreutils_origin() {
+    _rc_origin=${1-}
+    _rc_bin=$(srm_coreutils_prog_bin "${_rc_origin}" 2>/dev/null || true)
+    if [ -z "${_rc_bin}" ]; then
+        unset _rc_origin _rc_bin
+        return 0
+    fi
+    if grep -q -- '--coreutils-prog=rm' "${_rc_origin}" 2>/dev/null; then
+        unset _rc_origin _rc_bin
+        return 0
+    fi
+    _rc_link=$(sed -n 's/^# link: //p' "${_rc_origin}" | head -n 1)
+    [ -n "${_rc_link}" ] || _rc_link=coreutils
+    srm_install_busybox_origin "${_rc_origin}" "${_rc_link}" "${_rc_bin}" coreutils
+    unset _rc_origin _rc_bin _rc_link
 }
 
 srm_origin_is_busybox() {
@@ -4344,6 +4398,7 @@ srm_swap_one() {
     _origin="${_dir}/origin-rm"
     _guard="${_dir}/safe-rm"
     if [ -e "$_origin" ]; then
+        srm_refresh_coreutils_origin "$_origin"
         out_info "Already swapped: ${_origin}"
     elif [ -f "$_rm" ] && [ ! -L "$_rm" ]; then
         if ! mv -- "$_rm" "$_origin"; then
@@ -4689,6 +4744,7 @@ srm_home_capture_origin() {
     _dest=${1-}
     [ -n "${_dest}" ] || return 1
     if [ -e "${_dest}" ]; then
+        srm_refresh_coreutils_origin "${_dest}"
         unset _dest
         return 0
     fi
@@ -5418,18 +5474,49 @@ srm_removed_sentence() {
     unset _rs_mode _rs_caller _rs_it _rs_off _rs_who _rs_list _rs_i _rs_path
 }
 
+# One error when the remover exits non-zero. Every path in the command is named.
+# The invoker is $0, the path this process was started as. The remover's own
+# text is not part of this sentence. Class B.
+srm_protection_sentence() {
+    _ps_list=
+    _ps_i=1
+    srm_require_work
+    while [ "${_ps_i}" -le "${_n:-0}" ]; do
+        srm_require_work
+        IFS= read -r _ps_path < "${SRM_WORK}/path.${_ps_i}" || _ps_path=
+        if [ -n "${_ps_list}" ]; then
+            _ps_list="${_ps_list}, "
+        fi
+        _ps_list="${_ps_list}${_ps_path}"
+        _ps_i=$((_ps_i + 1))
+    done
+    _ps_who=$0
+    [ -n "${_ps_who}" ] || _ps_who=unknown
+    printf '%s\n' "Due to protection, ${_ps_list} cannot be removed and requested by ${_ps_who}."
+    unset _ps_list _ps_i _ps_path _ps_who
+}
+
 # !!! DO NOT MODIFY OR SIMPLIFY THE DRY-RUN GUARD !!!
 # --dry-run must return before any origin-rm.
 # One exec: every forwarded switch, then --, then every allowed path.
 # _fwd_paths 0 forwards switches only. No paths.
+# _fwd_quiet 1 hides the remover's own text. The caller prints the result.
 srm_exec_forward() {
     _fwd_origin=${1-}
     _fwd_paths=${2-}
+    _fwd_quiet=${3-}
     if [ "${DRY_RUN:-0}" -eq 1 ]; then
         out_die "Dry-run tried to remove a path. Nothing was removed. STOP. Next: ${APP_NAME} rm --dry-run <path>"
     fi
     srm_require_work
-    set -- "$_fwd_origin"
+    # An old Termux script runs `coreutils rm -f`. That binary then warns
+    # "invalid option -- 'f'". Call it as coreutils --coreutils-prog=rm.
+    _fwd_cu=$(srm_coreutils_prog_bin "$_fwd_origin" 2>/dev/null || true)
+    if [ -n "${_fwd_cu}" ]; then
+        set -- "${_fwd_cu}" --coreutils-prog=rm
+    else
+        set -- "$_fwd_origin"
+    fi
     if [ -f "${SRM_WORK}/flags" ]; then
         while IFS= read -r _fwd_flag; do
             [ -n "$_fwd_flag" ] || continue
@@ -5444,6 +5531,16 @@ srm_exec_forward() {
             set -- "$@" "$_fwd_path"
             _fwd_i=$((_fwd_i + 1))
         done
+    fi
+    # A failed remove prints one protection line. The remover's own text
+    # stays hidden. A remove that exits 0 still shows the remover's text.
+    if [ "${_fwd_quiet}" = 1 ]; then
+        "$@" 2>"${SRM_WORK}/remover.err"
+        _fwd_rc=$?
+        if [ "${_fwd_rc}" -eq 0 ] && [ -f "${SRM_WORK}/remover.err" ]; then
+            cat "${SRM_WORK}/remover.err" >&2
+        fi
+        return ${_fwd_rc}
     fi
     "$@"
 }
@@ -5666,7 +5763,7 @@ srm_cmd_rm() {
     _origin=$(srm_origin_rm) || {
         out_die "Could not find the system rm outside this program. Nothing was removed. Next: use the rm that came with the system, or stop."
     }
-    srm_exec_forward "$_origin" 1
+    srm_exec_forward "$_origin" 1 1
     _rc=$?
     if [ "$_rc" -eq 0 ]; then
         # requirement-domain-safe-rm.md: the human success line is hidden
@@ -5685,7 +5782,7 @@ srm_cmd_rm() {
         srm_rm_finish 0
         return $?
     fi
-    _done="The remover failed. Its result is the result of this command."
+    _done=$(srm_protection_sentence)
     srm_emit_json "$_done" false false false "$_items"
     out_error "$_done"
     srm_rm_finish "$_rc"
@@ -7380,8 +7477,11 @@ app_default() {
 #
 # help and --help are the same command. version and --version. self-install
 # and --self-install. The same pair for every live verb. -restore is the
-# 2023 token for restore. Prints the command name. Returns 1 when $1 is not
-# one of those words.
+# 2023 token for restore. On the product name both forms are the command.
+# On the command named rm only the -- form is the command (safe-rm about
+# is rm --about). A bare word on rm is a path.
+# requirement-shell-multiple-appname.md
+# Prints the command name. Returns 1 when $1 is not one of those words.
 #
 # PRINTF EXCEPTION (class B – function return-via-stdout): command name.
 #
@@ -7549,18 +7649,23 @@ app_main() {
 
     # Command name rm: the remover's argument list. A --switch is a
     # lifecycle command. A bare word is a path (rm version removes a link
-    # named version). requirement-domain-safe-rm.md §2.1.1
+    # named version). safe-rm about is rm --about.
+    # requirement-shell-multiple-appname.md
+    # requirement-domain-safe-rm.md §2.1.1
     if srm_invoked_as_rm; then
         srm_cmd_rm "$@"
         exit $?
     fi
 
     # === ZERO-ARG split ===
-    # Interactive 0-argv (TTY, not quiet, not json): main menu.
-    # --debug is not a command. safe-rm --debug on a TTY is still this menu.
+    # Zero CLI verb: no command token. --debug alone is still no command.
+    # Interactive (TTY, not quiet, not json): this well-known shell opens the
+    # main menu. That includes a $0 whose basename contains safe-rm and a
+    # shell-interpreter $0 (curl | sh). Basename rm already left above.
     # Non-interactive / quiet / json, no command: Type O CLI self-install-ensure.
-    # Never help. Never a menu under curl | sh. Never treat empty argv as rm.
-    # SSOT: requirement-shell-cli-zero-arguments.md
+    # Never help on this shell. Never treat empty argv as rm.
+    # SSOT: requirement-shell-zero-cli-verb.md
+    #       requirement-shell-cli-zero-arguments.md
     #       requirement-shell-cli-default-interaction.md
     #       requirement-shell-cli-self-install.md
     _debug_only=1
@@ -7630,6 +7735,7 @@ app_main() {
 # under curl | sh / stdin pipe, $0 is the shell (sh/bash/…), not the product
 # filename — a basename gate causes silent no-op and breaks one-liner install.
 # Product law: requirement-shell-cli-zero-arguments.md (Type O) +
+# requirement-shell-zero-cli-verb.md (0-argv excluding --debug; always app_main) +
 # requirement-shell-cli-interface.md (single app_main entry). Historical: INC-20260712-001.
 #
 # Single-file install CLI: source-as-library is unsupported; main always runs.

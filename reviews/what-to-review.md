@@ -4,7 +4,7 @@
 **Domain SSOT:** `requirement-domain-safe-rm`.  
 **Always load first:** `reviews/lessons.md`
 
-**Last plan update:** 2026-10-02 (menu language; 16 Active requirements; front **5**)
+**Last plan update:** 2026-10-08 (ship unit **1.0.22**; multiple start names; registry **20** Active)
 
 ---
 
@@ -12,7 +12,7 @@
 
 | # | Check | Notes |
 |---|--------|--------|
-| P1 | Read `docs/requirements/index.md` (live law only) | **16** Active REQs: class, 14 shell, domain SSOT |
+| P1 | Read `docs/requirements/index.md` (live law only) | **20** Active REQs: 1 class, 18 shell, 1 domain SSOT |
 | P0 | Pre-git SSH profile report if remote git | Active profile + git-capable candidates vs `REPO_USER` |
 | P2 | Confirm ship unit `src/safe-rm` + companion `src/safe-rm.sha256` | Digest match via `tests/run_dry_run.sh` |
 | P3 | Load `reviews/lessons.md` and re-check every open L-* | Mandatory |
@@ -35,7 +35,8 @@
 | Automatic checksum | `requirement-shell-automatic-checksum.md` | Companion primary; CHECKSUM not help/about |
 | CLI storage | `requirement-shell-cli-storage.md` 1.1.3 | Per-login per-process cache folder; persistence `${HOME}/.local/${APP_NAME}`; language leaf; silent tier miss; about labels |
 | Menu language | `requirement-shell-cli-language.md` 1.0.0 | Front **5**; rows **51–63**; leaf `language`; `SRM_LANG`; JSON about stays English |
-| Domain guard | `requirement-domain-safe-rm.md` | Swap, restore, refuse classes, `--dry-run`, command named `rm`. Front **5** is not this file |
+| Domain guard | `requirement-domain-safe-rm.md` | Swap, restore, refuse classes, `--dry-run`, command named `rm`. A remover that exits non-zero names the path and `$0`. Termux coreutils is `coreutils --coreutils-prog=rm`. Front **5** is not this file |
+| Multiple start names | `requirement-shell-multiple-appname.md` 1.0.1 | `safe-rm about` is `rm --about`. The pair table is the start-name verb table. A bare word on `rm` is a path. One README name |
 | Main menu | `requirement-shell-cli-default-interaction.md` | Front **1** / **5** / **8** / **9**; **11** under **1** |
 
 ---
@@ -45,6 +46,7 @@
 | Path / symbol | Risk | Prior IDs |
 |--------------|------|-----------|
 | `app_main "$@"` entry (end of file) | Basename gate under pipe | L-BOOT-01 |
+| `srm_invoked_as_rm` | A bare word on `rm` is a path. `rm` with no path is the remove. Exact basename `rm`. A leading dash does not make `-rm` that name | L-START-01 |
 | Empty argv branch | Help instead of install-ensure | L-TYPEO-01 |
 | `inst_maybe_install` quiet/json | Success without placing when not installed | L-INST-MAYBE-01, SM-BUG-01 |
 | `util_resolve_storage` | Dead code; tiers 1–2 no create; unused in main | L-STOR-01, SM-STOR-01 |

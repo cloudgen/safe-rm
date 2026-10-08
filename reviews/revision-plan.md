@@ -2,7 +2,7 @@
 
 Living backlog. Closed rows below are Type 0 origin work. This product is **safe-rm** (`src/safe-rm`) with domain SSOT `requirement-domain-safe-rm`.  
 **Source reflection:** specialize gitlab-nginx (2026-08-11)  
-**Last update:** 2026-10-02 (menu language **1.0.20** / requirement-shell-cli-language **1.0.0** **done**)
+**Last update:** 2026-10-08 (ship unit **1.0.22** / domain **1.2.28** **done**)
 
 Status: **done** · **open** · **deferred**
 
@@ -41,6 +41,18 @@ Coverage review on 2026-10-02: the software-development class gate passes (one A
 | LANG-01 | Requirement `requirement-shell-cli-language` 1.0.0, registry row, peer pins | **done** | `docs/requirements/index.md` (16 Active rows) |
 | LANG-02 | Front **5**, thirteen codes, leaf `language`, `SRM_LANG` | **done** | `src/safe-rm` `app_lang_load` / `app_cmd_menu_language` |
 | LANG-03 | `TP-CLI-24` under a scratch `HOME`. No real remove | **done** | `tests/run_dry_run.sh` PASS=760 FAIL=0 |
+
+---
+
+## Closed in 1.0.22 (protection error and Termux coreutils)
+
+1.0.21 and 1.0.22 publish together. 1.0.21 calls Termux coreutils as `coreutils --coreutils-prog=rm` and hides the remover's own text. 1.0.22 names the invoker. That invoker is `$0`.
+
+| ID | Item | Status | Evidence |
+|----|------|--------|----------|
+| PROT-01 | One error names the path and `$0` when the remover exits non-zero | **done** | `TP-SRM-43` |
+| PROT-02 | Termux coreutils is `coreutils --coreutils-prog=rm` | **done** | `TP-SRM-44` |
+| LAW-01 | Registry is 20 Active rows, including Alpine, BusyBox version, the no-command route, and the two start names | **done** | `docs/requirements/index.md` |
 
 ---
 

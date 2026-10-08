@@ -1,5 +1,5 @@
 **file**: docs/requirements/requirement-shell-cli-interface.md  
-**Status**: Active (Version 1.2.9)  
+**Status**: Active (Version 1.2.10)  
 **Philosophy**: CIAO / CIAO-Lite (Caution • Intentional • Anti-fragile • Over-engineered)
 
 ## 1. Purpose
@@ -135,7 +135,7 @@ When specializing product **B** from this bootstrap (**A → B only**):
 | **Primary executable** | `src/safe-rm` (POSIX `/bin/sh`, single-file for `curl \| sh`) |
 | **Dispatcher** | `app_main` (always invoked at end of script: `app_main "$@"` — no `${0##*/}` / APP_NAME basename gate; required for `curl \| sh`) |
 | **Output SSOT** | `out_text` + wrappers (`out_info`, `out_success`, `out_warn`, `out_error`, `out_die`, `out_plain`, `out_json`, …) |
-| **Version SSOT** | `VERSION` default `1.0.20` (script header / config block: `VERSION="1.0.20"`) |
+| **Version SSOT** | `VERSION` default `1.0.22` (script header / config block: `VERSION="1.0.22"`) |
 | **Install paths** | Global: `GLOBAL_BIN` default `/usr/local/bin`; User: `USER_BIN` default `${HOME}/.local/bin` |
 | **Remote channel env (help surface)** | `REPO_USER` / `REPO_NAME` / `SCRIPT_RELPATH` (defaults `cloudgen` / `safe-rm` / `src/safe-rm`); `SCRIPT_URL` composed default `https://raw.githubusercontent.com/${REPO_USER}/${REPO_NAME}/main/${SCRIPT_RELPATH}` (literal product default: `https://raw.githubusercontent.com/cloudgen/safe-rm/main/src/safe-rm`; override via env). **`help` MUST list `REPO_USER`, `REPO_NAME`, `SCRIPT_RELPATH`, and `SCRIPT_URL`, and MUST NOT list `CHECKSUM`. `about` MUST NOT list `CHECKSUM`** (install-path runtime pin only; see `requirement-shell-automatic-checksum.md`) |
 | **Type 1 / Type 2 commands** | **None** on current surface — this tool is CLI lifecycle only |
@@ -143,7 +143,7 @@ When specializing product **B** from this bootstrap (**A → B only**):
 
 #### Supported commands (normative for this project)
 
-Every command is also a switch of the same name. `help` and `--help` are the same command. `version` and `--version`. `self-install` and `--self-install`. The same pair for each row below. `-restore` stays the 2023 token. Its switch is `--restore`. On the command named `rm`, only that `--` form, and `-restore`, is the command. The bare word is a path, so `rm version` removes a link named `version`.
+Every command is also a switch of the same name. The two start names and the full pair list (`safe-rm about` is `rm --about`, and the same shape for every row below) are `requirement-shell-multiple-appname`. This table still names each command. `-restore` stays the 2023 token. Its switch is `--restore`. On the command named `rm`, only that `--` form, and `-restore`, is the command. The bare word is a path, so `rm version` removes a link named `version`.
 
 | Command | Type | Handler (current) | Required behavior |
 |---------|------|-------------------|-------------------|
@@ -162,7 +162,7 @@ Every command is also a switch of the same name. `help` and `--help` are the sam
 | `restore` | domain | `srm_cmd_restore` | Put `origin-rm` back as `rm` and remove the `safe-rm` link. Sample: `safe-rm restore`. Law: `requirement-domain-safe-rm.md` |
 | `-restore` | domain | `srm_cmd_restore` | 2023 token when this program is the `rm` people type |
 | `reset` | domain | `srm_cmd_reset` | When `origin-rm` exists, point `rm` at it. Linux uses root or `sudo`. Leave `origin-rm` and `safe-rm`. Sample: `safe-rm reset`. Law: `requirement-domain-safe-rm.md` |
-| *(command name is `rm`)* | domain | `srm_cmd_rm` | Basename of `$0` is `rm`. A lifecycle `--` switch is that command. A bare lifecycle word is a path (`rm version` removes a link named `version`). Other arguments are the remover's arguments (`rm -rf test`), not a second `rm` verb. Law: `requirement-domain-safe-rm.md` |
+| *(command name is `rm`)* | domain | `srm_cmd_rm` | Basename of `$0` is `rm`. A lifecycle `--` switch is that command (`rm --about` is `about`). A bare lifecycle word is a path (`rm version` removes a link named `version`). The pair table is `requirement-shell-multiple-appname`. Other arguments are the remover's arguments (`rm -rf test`), not a second `rm` verb. Law: `requirement-domain-safe-rm.md` |
 
 #### Global flags (normative wiring for this project)
 
@@ -271,6 +271,7 @@ This product may run on Termux, Git Bash, Windows cmd, or the same class (this l
 | `docs/requirements/index.md` | Registry SSOT |
 | `./src/selfmanaged` | Bootstrap origin ship unit (do not overwrite from safe-rm) |
 | `requirement-domain-safe-rm.md` | Domain SSOT for `rm`, `--dry-run`, and `--verbal` |
+| `docs/requirements/requirement-shell-multiple-appname.md` | Two start names. `safe-rm about` is `rm --about`. This file still lists each command |
 | `./src/safe-rm` | Specialized ship unit |
 
 ---
@@ -285,6 +286,6 @@ This product may run on Termux, Git Bash, Windows cmd, or the same class (this l
 
 `--verbal` shows the finished-remove line. The sentence itself is domain law. This file owns the flag wiring.
 
-**Last Updated**: 2026-10-02 (1.2.9 — human help and about follow the menu language; JSON about stays English)  
+**Last Updated**: 2026-10-07 (1.2.10 — two start names and the verb-to-switch pairs are `requirement-shell-multiple-appname`; this table still lists each command)  
 **Owner**: safe-rm project maintainers  
 **Alignment**: Registry `docs/requirements/index.md`; CIAO Principles 1, 2, 3, 5, 6, 10, 16, 4, 20 (v2.10.2) (https://github.com/cloudgen/ciao); CIAO-Lite (https://github.com/cloudgen/ciao-lite).

@@ -1,5 +1,5 @@
 **file**: docs/requirements/requirement-shell-cli-zero-arguments.md  
-**Status**: Active (Version 1.3.2)  
+**Status**: Active (Version 1.3.3)  
 **Philosophy**: CIAO / CIAO-Lite (Caution • Intentional • Anti-fragile • Over-engineered)
 
 ## 1. Purpose
@@ -85,6 +85,8 @@ Jargon: **Type O** (letter) means “no arguments = install-ensure.” That is *
 4. Bootstrap **MUST** always call `app_main "$@"` so pipe one-liners reach this contract (no `${0##*/}` product-name gate).  
 5. Non-interactive empty argv **MUST NOT** require the user to pass `install` or `install --force` merely because a previous ensure already succeeded.
 6. When the basename of `$0` is `rm`, this empty-argv split does **not** apply. That command is the remove in `requirement-domain-safe-rm.md`, including no arguments and `--debug` alone. It is not the menu and not install-ensure. The script still calls `app_main`. This exception is not a product-name gate that skips `app_main` for `curl | sh`.
+
+The interactive shell row when the basename of `$0` contains `safe-rm` is `requirement-shell-zero-cli-verb`. This product is a well-known shell, so that interactive line still opens the numbered menu (`app_default`). `--debug` is still not a command. Non-interactive place stays this file and `requirement-shell-cli-self-install`.
 
 ### 2.2.1 Specializee contract (bootstrap origin → specialized B)
 
@@ -290,6 +292,7 @@ This product may run on Termux, Git Bash, Windows cmd, or the same class (this l
 
 | Artifact | Role |
 |----------|------|
+| `docs/requirements/requirement-shell-zero-cli-verb.md` | Interactive shell row when `$0` contains `safe-rm`. This file still owns non-interactive place |
 | `docs/requirements/requirement-shell-cli-interface.md` | Full command surface; empty-argv row must match this SSOT |
 | `docs/requirements/requirement-shell-cli-self-install.md` | How empty argv places (copy vs download; dest 0755/0700) |
 | `docs/requirements/requirement-shell-idempotency.md` | Ensure re-run / force boundary |
@@ -302,6 +305,42 @@ This product may run on Termux, Git Bash, Windows cmd, or the same class (this l
 
 ---
 
+## Terminologies
+
+Copied substance for the words this requirement uses. No harness paths.
+
+### Zero-cli-verb
+
+**Definition:** A zero-cli-verb invocation is the shape in which, after global switches are parsed, no CLI routed-verb token remains. Overlay switches (`--debug`, `--quiet`, `--json`, `--force`, and the product’s other global flags) are allowed and do not count as a verb. A line with no tokens is a zero-cli-verb. A switch-only line is a zero-cli-verb. A line that still has a routed-verb token is not. A token that is neither a known switch nor a routed-verb is an unknown command, not a zero-cli-verb. This term is the shape, not the next action. Interactive zero-cli-verb (a person at a TTY, and not quiet, and not json) routes by the start name and the product’s implementation language. When the basename of `$0` contains the program name: a well-known shell product routes to the claimed main menu; python, c, c++, rust, and nodejs route to the claimed major TUI entry; any other unclassified language routes to help. When the basename of `$0` does not contain the program name (a shell interpreter, including curl | sh), the interactive line still opens the claimed main menu. Non-interactive zero-cli-verb (no TTY, or `--quiet`, or `--json`) does not open the menu, the text screen, or help as a substitute for the zero-argument law; it follows that law (Type O empty argv ensure, or Type N help). `--json` and `--quiet` make the line non-interactive even on a TTY.
+
+**Human daily-life explanation:** A zero-cli-verb line is when you name the program and do not name a job. Switches such as “be quiet” or “show the extra notes” are still allowed — they are not the job. If a person is at the counter and the name you started already contains the program’s name, the counter follows the kind of program: a well-known shell opens the numbered board, a python, c, c++, rust, or nodejs program opens the text screen, and any other kind opens the help card. If you started it by reading the card into a shell (the start name is the shell, not the program), the person at the counter still gets the numbered board. If nobody is there to answer, the board, the text screen, and the help card stay down and the silent path runs.
+
+**Daily-life example:** Saying only the restaurant’s name, or “the restaurant — and speak up,” still means you have not ordered a dish. When the sign you walked in under already says the restaurant’s name, a shell kitchen brings the numbered board, a python or rust kitchen brings the text screen, and an unclassified kitchen brings the help card. When you only spoke the order into an empty bowl (the start name is the shell), the host still brings the numbered board. Saying “the restaurant, no talking” is the same missing order, but nobody is there to read a board, a screen, or a help card.
+
+### Type O empty argv
+
+**Definition:** Type O empty argv is the online-install ensure behavior of a zero-cli-verb line (no command token after flag parse; overlay switches such as `--debug` do not count as a verb): the dispatcher performs install-ensure — never default to full help — so classic curl | sh one-liners and re-runs stay coherent. The program with `--debug` and no command follows the same law as the program with no args when that line is non-interactive. An interactive zero-cli-verb is not this ensure path. `--json` with no command is still a zero-cli-verb and is non-interactive. A specialized zero-argument requirement may override the portable JSON-help special case with install-ensure. This requirement is that override.
+
+**Human daily-life explanation:** Type O empty argv means a non-interactive empty envelope is not “show the whole manual” — it means “place/ensure me.” Overlay switches such as `--debug` are still an empty envelope. If nobody is there to answer (a pipe, quiet, or json), no command still means install-ensure. If a person is at the counter and did not ask for quiet, the interactive route opens instead, and that is not Type O.
+
+**Daily-life example:** Pouring a recipe card into the kitchen with no extra spoken words still means “put this tool in the drawer,” not “print the 40-page help.”
+
+### Interactive vs noninteractive
+
+**Definition:** Interactive mode and non-interactive mode describe whether a CLI may assume a human operator at a terminal or must run under automation without prompts. Interactive mode: a human is driving the tool with a usable terminal. Non-interactive mode: no human is available to answer prompts (pipes, CI, curl | sh, or machine flags such as `--json` and often `--quiet`). The tool must never wait for user input and must apply safe automatic defaults.
+
+**Human daily-life explanation:** Interactive mode and non-interactive mode say whether a person is at the counter to answer “salt?” or the tool must run like a silent dishwasher. In non-interactive mode the program people install must never hang waiting for a nod.
+
+**Daily-life example:** Asking “more pepper?” while cooking is interactive mode; a written recipe a machine follows with no questions is non-interactive mode.
+
+### CLI default interaction
+
+**Definition:** A CLI default interaction is an optional default function a software-development CLI runs when the product claims it: a TTY main menu whose choices are the human-readable column of the kept command list. The front board must not list install / setup, self-managed routed-verbs, diagnostics (`version`, `about`), or any test-purpose verb as rows. The menu path must not run off a TTY. `help` stays off the numbered list. Exit is the last extra row, numbered 9 / 99 / 999. This product claims that menu. Interactive no-command still opens it. Non-interactive no-command stays install-ensure in this file.
+
+**Human daily-life explanation:** A CLI default interaction is an optional numbered front counter: when you walk up with no order (and the product claims this), you see live job names — not install, not self-update, not version, not test dishes. Off a real keyboard session it must not hang on that menu.
+
+**Daily-life example:** A diner’s walk-up board lists today’s meals with numbers, plus a last-row Exit. You did not ask for a dish; the board is the CLI default interaction. If you say “3” and there is no dish 3, the host does not throw you out — they say that number is not on the board and let you pick again.
+
 ## 7. Revision history
 
 | Date | Change | Author / agent |
@@ -311,10 +350,11 @@ This product may run on Termux, Git Bash, Windows cmd, or the same class (this l
 | 2026-08-11 | v1.2.0: Specializee contract — empty argv stays Type O; domain setup uses explicit verbs; test GLOBAL_BIN isolation | Grok (gitlab-nginx specialize reflection) |
 | 2026-09-17 | v1.3.0: Empty argv ensure handler is `inst_self_install` (script `$0` copies; dest 0700/0755); points at `requirement-shell-cli-self-install` | Grok (owner request) |
 | 2026-09-27 | v1.3.1: basename `rm` is the remove, not this empty-argv split | Grok (owner request) |
+| 2026-10-07 | v1.3.3: The interactive shell row when `$0` contains `safe-rm` is `requirement-shell-zero-cli-verb`. Rules 1–6 stay. `--debug` is still not a command. Non-interactive place stays this file | Grok (owner request) |
 
 ---
 
-**Last Updated**: 2026-09-29 (1.3.2 — empty argv still places as this login; Linux setup after that place may `sudo` for measure 2 only)  
+**Last Updated**: 2026-10-07 (1.3.3 — the interactive shell row when `$0` contains `safe-rm` is `requirement-shell-zero-cli-verb`; empty argv still places as this login; Linux setup after that place may `sudo` for measure 2 only)  
 **Owner**: safe-rm project maintainers  
 **Alignment**: Registry `docs/requirements/index.md`; CIAO Principles 1, 2, 3, 6, 16, 4, 20 (v2.10.2) (https://github.com/cloudgen/ciao); CIAO-Lite (https://github.com/cloudgen/ciao-lite).
 

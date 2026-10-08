@@ -5,6 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.0.22] - 2026-10-07
+
+### Changed
+
+- When the remover exits non-zero, the one error names the path and the invoker: `Due to protection, <path> cannot be removed and requested by <invoker>.` The invoker is `$0`, the path this process was started as. Several paths stay in that one sentence. The remover's own text is not shown. `--quiet` still shows the line. `--json` puts the same sentence in `message`
+
+## [1.0.21] - 2026-10-07
+
+### Changed
+
+- When the remover exits non-zero, the guard prints one error: `Due to protection, <path> cannot be removed.` Several paths stay in that one sentence. The remover's own text is not shown. `--quiet` still shows the line. `--json` puts the same sentence in `message`
+- Termux coreutils is called as `coreutils --coreutils-prog=rm`. `coreutils rm -f` makes that binary warn `invalid option -- 'f'`. An origin script that still uses the plain `rm` argument is rewritten on setup, and a remove calls the corrected form without waiting for that rewrite. BusyBox and toybox stay `program rm`
+
 ## [1.0.20] - 2026-10-02
 
 ### Added

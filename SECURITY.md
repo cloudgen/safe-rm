@@ -4,7 +4,9 @@
 
 | Version | Supported |
 |---------|-----------|
-| **1.0.20** (current) | Yes — front row **5** sets the menu language. The leaf is mode `0600` under this login's persistence directory. `SRM_LANG` overrides it for one process and does not write the file |
+| **1.0.22** (current) | Yes — when the remover exits non-zero, one error says `Due to protection, <path> cannot be removed and requested by <invoker>.` The invoker is `$0`. The remover's own text is not shown |
+| **1.0.21** | Yes — when the remover exits non-zero, one error says the path cannot be removed due to protection. The remover's own text is not shown. Termux coreutils is called as `coreutils --coreutils-prog=rm` |
+| **1.0.20** | Yes — front row **5** sets the menu language. The leaf is mode `0600` under this login's persistence directory. `SRM_LANG` overrides it for one process and does not write the file |
 | **1.0.19** | Yes — the remove check does not read `/etc/passwd` or `getent passwd` onto the refusal list. The login home, `/home`, and a folder under `/home` outside this login stay refused |
 | **1.0.18** | Yes — `INT`, `HUP`, and `TERM` during a remove leave the process. An empty scratch directory is not treated as an empty path. This process's cache leaf is removed on exit |
 | **1.0.17** | Yes — a finished remove stays quiet. `--verbal` shows `Caller <caller> removed <path>.` `--quiet` still hides that line |
