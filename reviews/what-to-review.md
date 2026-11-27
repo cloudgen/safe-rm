@@ -4,7 +4,7 @@
 **Domain SSOT:** `requirement-domain-safe-rm`.  
 **Always load first:** `reviews/lessons.md`
 
-**Last plan update:** 2026-10-08 (ship unit **1.0.22**; multiple start names; registry **20** Active)
+**Last plan update:** 2026-11-27 (ship unit **1.0.23**; `util_uname`; test-purpose switches; one subject per script; registry **20** Active)
 
 ---
 
@@ -33,9 +33,9 @@
 | Idempotency | `requirement-shell-idempotency.md` | Re-run ensure safety |
 | Interactive modes | `requirement-shell-interactive-vs-noninteractive.md` | TTY vs pipe / quiet / json |
 | Automatic checksum | `requirement-shell-automatic-checksum.md` | Companion primary; CHECKSUM not help/about |
-| CLI storage | `requirement-shell-cli-storage.md` 1.1.3 | Per-login per-process cache folder; persistence `${HOME}/.local/${APP_NAME}`; language leaf; silent tier miss; about labels |
+| CLI storage | `requirement-shell-cli-storage.md` 1.1.4 | Per-login per-process cache folder; persistence `${HOME}/.local/${APP_NAME}`; language leaf; silent tier miss; about labels. Cache kind is `util_uname -s` unless `SRM_CACHE_HOST` or `MSYSTEM` already selected it |
 | Menu language | `requirement-shell-cli-language.md` 1.0.0 | Front **5**; rows **51–63**; leaf `language`; `SRM_LANG`; JSON about stays English |
-| Domain guard | `requirement-domain-safe-rm.md` | Swap, restore, refuse classes, `--dry-run`, command named `rm`. A remover that exits non-zero names the path and `$0`. Termux coreutils is `coreutils --coreutils-prog=rm`. Front **5** is not this file |
+| Domain guard | `requirement-domain-safe-rm.md` 1.2.30 | Swap, restore, refuse classes, `--dry-run`, command named `rm`. Host reads go through `util_uname`. `--rc-root` is the shell startup folder. A remover that exits non-zero names the path and `$0`. Termux coreutils is `coreutils --coreutils-prog=rm`. Front **5** is not this file |
 | Multiple start names | `requirement-shell-multiple-appname.md` 1.0.1 | `safe-rm about` is `rm --about`. The pair table is the start-name verb table. A bare word on `rm` is a path. One README name |
 | Main menu | `requirement-shell-cli-default-interaction.md` | Front **1** / **5** / **8** / **9**; **11** under **1** |
 
@@ -50,6 +50,7 @@
 | Empty argv branch | Help instead of install-ensure | L-TYPEO-01 |
 | `inst_maybe_install` quiet/json | Success without placing when not installed | L-INST-MAYBE-01, SM-BUG-01 |
 | `util_resolve_storage` | Dead code; tiers 1–2 no create; unused in main | L-STOR-01, SM-STOR-01 |
+| `util_uname` | A `uname` read outside the wrapper, or an overlay word that is evaluated | L-UNAME-01 |
 | Install / self-update integrity | Companion vs pin trust bounds | L-CSUM-01, SM-SEC-01 |
 | `self-uninstall` non-force | Fake JSON success cancel | L-UNIN-01 |
 | `set -u` defaults (`HOME`, `IS_ROOT`, `SH`, storage tier 3) | nounset crashes | L-SETU-01 |
@@ -62,11 +63,12 @@
 
 | Check | Path |
 |-------|------|
-| Product suite | `tests/run_dry_run.sh` |
+| Product suite | `tests/run_dry_run.sh` (subjects: surface, scratch, paths, switches, about, menu, swap, termux, verbal, uname) |
 | CLI surface | `tests/test_cli.sh` |
 | Install lifecycle | `tests/test_install_lifecycle.sh` |
 | Helpers | `tests/helpers.sh` (**GLOBAL_BIN** isolate) |
 | TP registry | `reviews/test-plan.md` |
+| Requirement matrix | `reviews/requirement-test-matrix.md` |
 | Revision plan | `reviews/revision-plan.md` |
 
 ---

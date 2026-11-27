@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.0.23] - 2026-11-27
+
+### Changed
+
+- Host reads go through `util_uname`. `uname -s` and `uname -a` can be overlaid for one run with `--uname-s WORD` and `--uname-a WORD`. The word is data and is not evaluated. `-m`, `-o`, and `-r` stay the real `uname`. Darwin, `MINGW*`, `MSYS*`, and `CYGWIN*` still skip measure 2. A missing, empty, or dash-leading word stops the run and names the switch
+- `--rc-root DIR` is the folder for shell startup files on that run. The binary still lands under `HOME`. The switch is not a command, and there is no `rc-test` verb
+- Human help lists those three switches under Test-purpose, apart from the operational verbs. An overlay with no verb still opens the menu on a terminal and still places the program when there is no terminal
+- The domain suite is one subject per script. `sh tests/run_dry_run.sh uname` runs that subject. `sh tests/run_dry_run.sh` runs every subject in one process
+
 ## [1.0.22] - 2026-10-07
 
 ### Changed

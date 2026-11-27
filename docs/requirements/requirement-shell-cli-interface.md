@@ -1,5 +1,5 @@
 **file**: docs/requirements/requirement-shell-cli-interface.md  
-**Status**: Active (Version 1.2.10)  
+**Status**: Active (Version 1.2.11)  
 **Philosophy**: CIAO / CIAO-Lite (Caution • Intentional • Anti-fragile • Over-engineered)
 
 ## 1. Purpose
@@ -67,6 +67,9 @@ Every CIAO-Lite shell CLI **MUST** expose a documented command set. Commands **M
 | `--verbal` | `VERBAL=1` | Show a finished-remove success line that is hidden by default. `--quiet` still hides that line. Does not change other success lines |
 | `--debug` | `DEBUG=1` | Extra diagnostics when designed (must not break JSON purity on stdout) |
 | `--force` | Force/reinstall policy vars | Skip safe confirms or force reinstall only where documented; never silent security bypass |
+| `--uname-s WORD` | `SRM_UNAME_S` | Test-purpose overlay of `uname -s` for this run. Not a command. Law: `requirement-shell-script-coding.md` §2.7 |
+| `--uname-a WORD` | `SRM_UNAME_A` | Test-purpose overlay of `uname -a` for this run. Not a command |
+| `--rc-root DIR` | `SRM_RC_ROOT` | Test-purpose shell startup folder for this run. Not a command. Does not replace `HOME` |
 
 Additional flags **MAY** be added only when documented here (or a superseding requirement) and wired in the dispatcher.
 
@@ -107,7 +110,8 @@ In JSON mode, help **MUST NOT** dump long human text; return a short structured 
 3. **Type 0 self-management** commands  
 4. **Domain commands** (when specialized B has a domain surface; **absent** on bootstrap A)  
 5. Global options  
-6. Environment / channel vars (never `CHECKSUM` on help)
+6. **Test-purpose** switches (`--uname-s`, `--uname-a`, `--rc-root`), under their own heading, apart from operational verbs. JSON help does not list them  
+7. Environment / channel vars (never `CHECKSUM` on help)
 
 Ship-unit injection anchors (comments in `./src/safe-rm`): `DOMAIN_HELP_ROWS`, `DOMAIN_ABOUT_FIELDS`, `DOMAIN_DISPATCH_FLAGS`, `DOMAIN_DISPATCH_COMMANDS`, `DOMAIN_DISPATCH_ROUTES`.
 
@@ -135,7 +139,7 @@ When specializing product **B** from this bootstrap (**A → B only**):
 | **Primary executable** | `src/safe-rm` (POSIX `/bin/sh`, single-file for `curl \| sh`) |
 | **Dispatcher** | `app_main` (always invoked at end of script: `app_main "$@"` — no `${0##*/}` / APP_NAME basename gate; required for `curl \| sh`) |
 | **Output SSOT** | `out_text` + wrappers (`out_info`, `out_success`, `out_warn`, `out_error`, `out_die`, `out_plain`, `out_json`, …) |
-| **Version SSOT** | `VERSION` default `1.0.22` (script header / config block: `VERSION="1.0.22"`) |
+| **Version SSOT** | `VERSION` default `1.0.23` (script header / config block: `VERSION="1.0.23"`) |
 | **Install paths** | Global: `GLOBAL_BIN` default `/usr/local/bin`; User: `USER_BIN` default `${HOME}/.local/bin` |
 | **Remote channel env (help surface)** | `REPO_USER` / `REPO_NAME` / `SCRIPT_RELPATH` (defaults `cloudgen` / `safe-rm` / `src/safe-rm`); `SCRIPT_URL` composed default `https://raw.githubusercontent.com/${REPO_USER}/${REPO_NAME}/main/${SCRIPT_RELPATH}` (literal product default: `https://raw.githubusercontent.com/cloudgen/safe-rm/main/src/safe-rm`; override via env). **`help` MUST list `REPO_USER`, `REPO_NAME`, `SCRIPT_RELPATH`, and `SCRIPT_URL`, and MUST NOT list `CHECKSUM`. `about` MUST NOT list `CHECKSUM`** (install-path runtime pin only; see `requirement-shell-automatic-checksum.md`) |
 | **Type 1 / Type 2 commands** | **None** on current surface — this tool is CLI lifecycle only |
@@ -147,7 +151,7 @@ Every command is also a switch of the same name. The two start names and the ful
 
 | Command | Type | Handler (current) | Required behavior |
 |---------|------|-------------------|-------------------|
-| *(no command — 0-argv)* | Type 0 | `app_main` → `app_default` or `inst_self_install` | **Interactive**, including `safe-rm --debug` (`--debug` is not a command): main menu. **Non-interactive / quiet / json:** Type O CLI self-install-ensure (not help, not the menu). See `requirement-shell-cli-zero-arguments.md` · `requirement-shell-cli-default-interaction.md` |
+| *(no command — 0-argv)* | Type 0 | `app_main` → `app_default` or `inst_self_install` | **Interactive**, including `safe-rm --debug` and a test-purpose overlay with no verb (`--debug`, `--uname-s`, `--uname-a`, and `--rc-root` are not commands): main menu. **Non-interactive / quiet / json:** Type O CLI self-install-ensure (not help, not the menu). See `requirement-shell-cli-zero-arguments.md` · `requirement-shell-cli-default-interaction.md` |
 | `menu` | Type 0 | `app_default` | Numbered list on a TTY (front **1** / **5** / **8** / **9**; remove-guard **11**; language **51–63**; self-management **82–87**). Off a TTY: help. Human headings follow `requirement-shell-cli-language.md`. Sample: `safe-rm menu` |
 | `main` | Type 0 | `app_default` | Alias of `menu` |
 | `self-install` | Type 0 | `inst_self_install` | Place **this CLI** (copy when `$0` is a script; download when piped). Dest **0700** local / **0755** global. Dual mention: `requirement-shell-cli-self-install.md`. Sample: `safe-rm self-install` |
@@ -173,6 +177,9 @@ Every command is also a switch of the same name. The two start names and the ful
 | `--verbal` | Set `VERBAL=1` in `app_main`. On a remove, `srm_cmd_rm` sets the same flag and does not forward `--verbal` to the remover. The finished-remove line is owned by `requirement-domain-safe-rm.md` |
 | `--debug` | Set `DEBUG=1` in `app_main` |
 | `--force` | Parsed by `app_main` → `FORCE=1` and `FORCE_REINSTALL=1`; used by install reinstall, self-update (incl. deliberate downgrade), and uninstall confirm skip |
+| `--uname-s WORD` | Set `SRM_UNAME_S` before storage resolve. Not forwarded. Not a command. A missing, empty, or dash-leading WORD dies and names the switch. Last occurrence wins |
+| `--uname-a WORD` | Set `SRM_UNAME_A` the same way |
+| `--rc-root DIR` | Set `SRM_RC_ROOT` the same way. Shell startup files for this run are under that directory. `USER_BIN` stays under `HOME` |
 
 #### Dispatcher acceptance criteria (this project)
 
@@ -225,6 +232,7 @@ Every command is also a switch of the same name. The two start names and the ful
 6. Drop zero-arg install-ensure for the classic `curl | sh` path (including already-installed success no-op) without an explicit requirement change (`requirement-shell-cli-zero-arguments.md`).  
 7. Document flags in help that the dispatcher does not parse (or leave `--force` documented-only).  
 8. Invent a dedicated system user as mandatory for Type 0 CLI self-management without a specialized architecture requirement.
+9. Treat `--uname-s`, `--uname-a`, or `--rc-root` as a command, or list them among the operational verbs. The WORD is data and is not evaluated.
 
 **Violating this rule is a critical CLI interface regression.**
 
@@ -281,11 +289,13 @@ This product may run on Termux, Git Bash, Windows cmd, or the same class (this l
 | TP family / ID | Suite | Status |
 |----------------|-------|--------|
 | **TP-SRM-41** | `tests/run_dry_run.sh` | have |
+| **TP-UNAME-02** | `tests/test_srm_uname.sh` through `tests/run_dry_run.sh uname` | have |
+| **TP-UNAME-04** | same | have |
 
 **Map:** `reviews/test-plan.md`
 
-`--verbal` shows the finished-remove line. The sentence itself is domain law. This file owns the flag wiring.
+`--verbal` shows the finished-remove line. The sentence itself is domain law. This file owns the flag wiring. `--uname-s`, `--uname-a`, and `--rc-root` are test-purpose switches. The host-line rule is `requirement-shell-script-coding.md` §2.7. The shell-startup folder is `requirement-domain-safe-rm.md`.
 
-**Last Updated**: 2026-10-07 (1.2.10 — two start names and the verb-to-switch pairs are `requirement-shell-multiple-appname`; this table still lists each command)  
+**Last Updated**: 2026-11-27 (1.2.11 — `--uname-s`, `--uname-a`, and `--rc-root` are test-purpose switches, not commands; ship unit `1.0.23`)  
 **Owner**: safe-rm project maintainers  
 **Alignment**: Registry `docs/requirements/index.md`; CIAO Principles 1, 2, 3, 5, 6, 10, 16, 4, 20 (v2.10.2) (https://github.com/cloudgen/ciao); CIAO-Lite (https://github.com/cloudgen/ciao-lite).

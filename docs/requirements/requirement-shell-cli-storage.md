@@ -1,5 +1,5 @@
 **file**: docs/requirements/requirement-shell-cli-storage.md  
-**Status**: Active (Version 1.1.3)  
+**Status**: Active (Version 1.1.4)  
 **Area**: shell  
 **Key**: `requirement-shell-cli-storage`  
 **Philosophy**: CIAO **v2.10.2** / CIAO-Lite (Caution • Intentional • Anti-fragile • Over-engineered / Over-protect)
@@ -217,7 +217,8 @@ Mac prints preferred under `/tmp/cache/`, 1st fallback under `${HOME}/Library/Ca
 | **Persistence** | `${HOME}/.local/safe-rm` |
 | **Persistence resolver** | `util_resolve_persistent_storage` |
 | **Call sites** | `app_main`, `app_about` |
-| **Test-purpose env** | `SRM_CACHE_HOST=linux\|gitbash\|mac` selects the chain. `SRM_CACHE_SKIP=preferred` skips tier 1 with no message. Operators do not set these |
+| **Host kind** | `util_uname -s` after `SRM_CACHE_HOST` and `MSYSTEM`. Darwin is Mac. `MINGW*` and `MSYS*` are Git Bash. Anything else is Linux. The read is `requirement-shell-script-coding.md` §2.7 |
+| **Test-purpose env** | `SRM_CACHE_HOST=linux\|gitbash\|mac` still overrides that line. Tests select the chain with `--uname-s Darwin` or `--uname-s MINGW64_NT-10.0`. `SRM_CACHE_SKIP=preferred` skips tier 1 with no message. Operators do not set these |
 | **Not this ship unit** | `src/selfmanaged` is the bootstrap snapshot. Its older resolver is not this version’s proof |
 
 ### 2.8 Why This Requirement Exists (CIAO)
@@ -239,7 +240,7 @@ When safe-rm runs on Termux, Git Bash, Windows cmd, or the same class (this logi
 | Termux: Linux cache chain; cache may be `noexec` and is scratch only | Exec a binary from the cache folder |
 | Git Bash and Windows cmd: same ceiling | Invoke Termux `pkg` because those hosts were detected |
 
-Detect: Termux — `uname` contains Android, or `PREFIX` / `TERMUX_VERSION` is set. Git Bash — `MSYSTEM` or `uname -s` is MINGW*/MSYS*. Windows cmd — `OS=Windows_NT` after excluding Git Bash, Cygwin, and WSL.
+Detect: Termux — `util_uname -a` contains Android, or `PREFIX` / `TERMUX_VERSION` is set. Git Bash — `MSYSTEM`, or `util_uname -s` is MINGW*/MSYS*. Windows cmd — `OS=Windows_NT` after excluding Git Bash, Cygwin, and WSL. Cache kind uses the same `util_uname -s` line unless `SRM_CACHE_HOST` or `MSYSTEM` already selected it.
 
 **This requirement:** cache and persistence stay under this login. Do not resolve scratch into `/etc`.
 
@@ -328,9 +329,10 @@ The suite does not assign `HOME` to a scratch directory. `about` is not a remove
 | 2026-09-30 | Active 1.1.1 | `mktemp` is not on every OS. `util_mktemp` checks the maker first. A missing or failing maker writes a mode-`0600` file under the cache folder, not a `$$` name and not a bare `/tmp` dump. A scratch directory is mode `0700` before use. |
 | 2026-09-30 | Active 1.1.2 | The process removes its cache leaf on exit. The leaf stays mode `0700` while the process is alive. Cleanup does not remove `$HOME`, a cache parent, or persistence storage. |
 | 2026-10-02 | Active 1.1.3 | Persistence also holds the menu-language leaf `language` (mode `0600`, thirteen codes). It is not a cache file. |
+| 2026-11-27 | Active 1.1.4 | Cache kind reads `util_uname -s`. `SRM_CACHE_HOST` and `MSYSTEM` still override that line. Tests pass `--uname-s`. Ship unit `1.0.23`. |
 
 ---
 
-**Last Updated**: 2026-10-02 (1.1.3 — language leaf under persistence)  
+**Last Updated**: 2026-11-27 (1.1.4 — cache kind is `util_uname -s`; `SRM_CACHE_HOST` stays the explicit override)  
 **Owner**: project maintainers  
 **Alignment**: Registry `docs/requirements/index.md`; **CIAO** (https://github.com/cloudgen/ciao); CIAO-Lite (https://github.com/cloudgen/ciao-lite).

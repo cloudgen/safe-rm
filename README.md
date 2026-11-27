@@ -1,6 +1,6 @@
 # safe-rm - Guarded replacement for the system rm
 
-![Version](https://img.shields.io/badge/Version-1.0.22-blue?style=flat-square)
+![Version](https://img.shields.io/badge/Version-1.0.23-blue?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)
 [![CIAO](https://img.shields.io/badge/Philosophy-CIAO%20v2.10.*-purple.svg)](https://github.com/cloudgen/ciao)
 [![Stars](https://img.shields.io/github/stars/cloudgen/safe-rm?style=flat-square)](https://github.com/cloudgen/safe-rm)
@@ -81,7 +81,7 @@ macOS leaves Apple's `/bin/rm` in place, so the first row is the Linux setup. De
 
 ## Quick Installation
 
-Runtime version: `VERSION="1.0.22"` in `src/safe-rm`.
+Runtime version: `VERSION="1.0.23"` in `src/safe-rm`.
 
 Channel default:
 
@@ -141,7 +141,7 @@ After install, on a terminal:
 
 ```text
 $ safe-rm
-[INFO] **safe-rm**(*1.0.22*) — Guarded rm that refuses login homes and system directories
+[INFO] **safe-rm**(*1.0.23*) — Guarded rm that refuses login homes and system directories
 1. **remove-guard**: *check a path and remove it only when it is allowed*
 5. **language**: *display language for this menu*
 8. **self-management**: *this CLI install, version, update, uninstall*
@@ -149,12 +149,30 @@ $ safe-rm
 Choice:
 ```
 
-**5** lists rows **51** through **63** (English, 简体中文, 繁體中文, Español, العربية, Français, Português, Русский, Deutsch, 日本語, 한국어, Nederlands, Ελληνικά). The choice is one line in `~/.local/safe-rm/language`. The next run uses that language. `0` goes back and does not write the file.
+**5** lists rows **51** through **63**. The choice is one line in `~/.local/safe-rm/language`. The next run uses that language. `0` goes back and does not write the file.
+
+```text
+[INFO] **safe-rm**(*1.0.23*) — language
+51. **English**: *use English for this menu*
+52. **简体中文**: *use Simplified Chinese for this menu*
+53. **繁體中文**: *use Traditional Chinese for this menu*
+54. **Español**: *use Spanish for this menu*
+55. **العربية**: *use Arabic for this menu*
+56. **Français**: *use French for this menu*
+57. **Português**: *use Portuguese for this menu*
+58. **Русский**: *use Russian for this menu*
+59. **Deutsch**: *use German for this menu*
+60. **日本語**: *use Japanese for this menu*
+61. **한국어**: *use Korean for this menu*
+62. **Nederlands**: *use Dutch for this menu*
+63. **Ελληνικά**: *use Greek for this menu*
+0. Back
+```
 
 **1** opens the remove-guard board:
 
 ```text
-[INFO] **safe-rm**(*1.0.22*) — remove-guard
+[INFO] **safe-rm**(*1.0.23*) — remove-guard
 11. **rm**: *check each path and remove only when every path is allowed*
 0. Back
 ```
@@ -162,7 +180,7 @@ Choice:
 **11** lists each immediate subfolder of the current directory, then one number to type a path. The sample below was a temporary directory that held `cache` and `notes`. Your numbers are the folders where you are. That path runs the same guard as `safe-rm rm`.
 
 ```text
-[INFO] **safe-rm**(*1.0.22*) — remove-guard
+[INFO] **safe-rm**(*1.0.23*) — remove-guard
 [INFO] Current path: /tmp/safe-rm-menu-demo
 1. **cache**: */tmp/safe-rm-menu-demo/cache*
 2. **notes**: */tmp/safe-rm-menu-demo/notes*
@@ -173,7 +191,7 @@ Choice:
 **8** opens self-management. **81** is not listed.
 
 ```text
-[INFO] **safe-rm**(*1.0.22*) — self-management
+[INFO] **safe-rm**(*1.0.23*) — self-management
 82. **version**: *show current version*
 83. **about**: *show detailed diagnostics*
 84. **version-check**: *compare local vs remote version*
@@ -260,9 +278,9 @@ The home guard is written on every supported host: `${HOME}/.local/bin/safe-rm` 
 
 **macOS.** `/bin/rm` stays Apple's binary. Setup does not call `sudo` and does not replace `/bin/rm` or `/usr/bin/rm`. The home `origin-rm` execs `/bin/rm`. A bare `rm` hits the guard when `~/.local/bin` is ahead of `/bin` on `PATH`. `sudo rm` and an absolute `/bin/rm` stay Apple's `rm`.
 
-**Alpine and BusyBox.** `/bin` and `/usr/bin` are different directories. The `rm` people type is `/bin/rm`, a symlink to BusyBox. `/usr/bin/rm` is often absent, so `which rm` prints `/bin/rm`. Setup does not stop because `/usr/bin` has no `rm`, and it does not create `/usr/bin/rm`. It does not rename the BusyBox symlink to `origin-rm`, because BusyBox would then refuse to remove files. After setup, `/bin/rm` points at this program and `/bin/origin-rm` runs `busybox rm`. `safe-rm restore` puts the BusyBox symlink back.
+**Alpine and BusyBox.** `/bin` and `/usr/bin` are different directories. The `rm` people type is `/bin/rm`, a symlink to BusyBox. `/usr/bin/rm` is often absent, so `which rm` prints `/bin/rm`. Setup does not stop because `/usr/bin` has no `rm`, and it does not create `/usr/bin/rm`. It does not rename the BusyBox symlink to `origin-rm`, because BusyBox would then refuse to remove files. Renaming that symlink and writing a script named `rm` that runs the renamed file is the same failure. The same filename rule covers `cp`, `mv`, and `ls`, and an operating system whose userspace is BusyBox. A regular file that already is the remover may still be moved. After setup, `/bin/rm` points at this program and `/bin/origin-rm` runs `busybox rm` while `/bin/busybox` keeps its own filename. `safe-rm restore` puts the BusyBox symlink back.
 
-**Termux.** `which rm` prints `/data/data/com.termux/files/usr/bin/rm`. That is `$PREFIX/bin/rm`. It is not `/usr/bin/rm` or `/bin/rm`. This login owns that directory. Setup moves that file and does not call `sudo`. It does not move `/usr/bin/rm` or `/bin/rm`. After setup, `$PREFIX/bin/rm` points at this program and `$PREFIX/bin/origin-rm` is the remover. When `rm` is a symlink to `coreutils`, `toybox`, or `busybox`, that symlink is not renamed, because those programs would then refuse to remove files. Coreutils is called as `coreutils --coreutils-prog=rm`. BusyBox and toybox stay `program rm`. `safe-rm restore` puts the original file back.
+**Termux.** `which rm` prints `/data/data/com.termux/files/usr/bin/rm`. That is `$PREFIX/bin/rm`. It is not `/usr/bin/rm` or `/bin/rm`. This login owns that directory. Setup moves that file and does not call `sudo`. It does not move `/usr/bin/rm` or `/bin/rm`. After setup, `$PREFIX/bin/rm` points at this program and `$PREFIX/bin/origin-rm` is the remover. When `rm` is a symlink to `coreutils`, `toybox`, or `busybox`, that symlink is not renamed, because those programs would then refuse to remove files. Renaming that symlink, or renaming `coreutils`, `toybox`, or `busybox` and wrapping the new file in a script that uses the original name, is the same failure. The same filename rule covers `cp`, `mv`, and `ls`. A regular file that already is the remover may still be moved. Coreutils is called as `coreutils --coreutils-prog=rm`. BusyBox and toybox stay `program rm`. The shared program keeps its own filename. `safe-rm restore` puts the original file back.
 
 The same blacklist applies under `$PREFIX`. `$PREFIX` stands for `/usr`. `$PREFIX/bin` and anything inside it stand for `/usr/bin` (Termux keeps `/bin` there too). These directories are refused exactly, the same way `/var` is refused: `$PREFIX/etc`, `$PREFIX/var`, `$PREFIX/lib`, `$PREFIX/lib64`, `$PREFIX/opt`, `$PREFIX/sbin`, and `$PREFIX/boot`. `rm -rf $PREFIX/var` stops. A folder inside `$PREFIX/var`, such as `$PREFIX/var/log`, may be removed. `$PREFIX/share`, `$PREFIX/include`, `$PREFIX/tmp`, and `$PREFIX/libexec` may be removed. `/`, `/dev`, `/proc`, and `/sys` stay the Linux paths. The login home stays refused.
 
@@ -290,4 +308,4 @@ MIT. The full text is [LICENSE.md](LICENSE.md).
 
 ## Last Update
 
-2026-10-07 — version 1.0.22 names the invoker in that error: `Due to protection, <path> cannot be removed and requested by <invoker>.` The invoker is `$0`. Version 1.0.21 prints one error when the remover exits non-zero: `Due to protection, <path> cannot be removed.` The remover's own text is not shown. Termux coreutils is called as `coreutils --coreutils-prog=rm`, so `coreutils rm -f` does not warn `invalid option -- 'f'`. 2026-10-02 — version 1.0.20 adds front row 5 language. Rows 51–63 save one line in `~/.local/safe-rm/language`. `SRM_LANG` overrides that file for one run and does not write it. Operational remove text stays English. 2026-09-30 — version 1.0.19 does not read the password database to build the refusal list. The login home, `/home`, and a folder under `/home` outside this login stay refused. A named folder inside the login home stays allowed. Version 1.0.18 stops a remove on `INT`, `HUP`, or `TERM` instead of continuing after the scratch directory is gone, and it removes this process's cache leaf on exit. A finished remove stays quiet unless `--verbal` is set. The line is `Caller <caller> removed <path>.` `--quiet` still hides it.
+2026-11-27 — version 1.0.23 reads the host through one `uname` wrapper. Tests pass `--uname-s`, `--uname-a`, and `--rc-root` instead of a stand-in `uname` on `PATH`. Those switches are not commands. The menu boards above were copied from a live terminal on that version. 2026-10-07 — version 1.0.22 names the invoker in that error: `Due to protection, <path> cannot be removed and requested by <invoker>.` The invoker is `$0`. Version 1.0.21 prints one error when the remover exits non-zero: `Due to protection, <path> cannot be removed.` The remover's own text is not shown. Termux coreutils is called as `coreutils --coreutils-prog=rm`, so `coreutils rm -f` does not warn `invalid option -- 'f'`. 2026-10-02 — version 1.0.20 adds front row 5 language. Rows 51–63 save one line in `~/.local/safe-rm/language`. `SRM_LANG` overrides that file for one run and does not write it. Operational remove text stays English. 2026-09-30 — version 1.0.19 does not read the password database to build the refusal list. The login home, `/home`, and a folder under `/home` outside this login stay refused. A named folder inside the login home stays allowed. Version 1.0.18 stops a remove on `INT`, `HUP`, or `TERM` instead of continuing after the scratch directory is gone, and it removes this process's cache leaf on exit. A finished remove stays quiet unless `--verbal` is set. The line is `Caller <caller> removed <path>.` `--quiet` still hides it.

@@ -1,12 +1,16 @@
 # Tests (safe-rm)
 
-POSIX `/bin/sh` CI. Product proof is `tests/run_dry_run.sh` against `src/safe-rm`. `tests/run.sh` runs that suite first, then the Type 0 snapshot suite against `src/selfmanaged`.
+POSIX `/bin/sh` CI. Product proof is `tests/run_dry_run.sh` against `src/safe-rm`. One subject is one script. `tests/run.sh` runs that suite first, then place-setup, then two-layer, then the Type 0 snapshot suite against `src/selfmanaged`.
 
 ## Run locally
 
 ```sh
 ./tests/run.sh
+sh tests/run_dry_run.sh uname
+sh tests/run.sh two-layer
 ```
+
+Subjects: `all`, `surface`, `scratch`, `paths`, `switches`, `about`, `menu`, `swap`, `termux`, `verbal`, `uname`, `place`, `two-layer`. Type 0 subjects `cli` and `lifecycle` run with `all` or by name.
 
 Requires: `sh`, `curl`, `python3` (local HTTP channel), `sha256sum`, `grep`.
 
@@ -23,7 +27,22 @@ Requires: `sh`, `curl`, `python3` (local HTTP channel), `sha256sum`, `grep`.
 
 ## safe-rm dry-run suite
 
-`./tests/run_dry_run.sh` proves `src/safe-rm`. Remove checks pass `--dry-run` twice, except `TP-SRM-39`, which execs a fixture `origin-rm` under `/tmp/safe-rm-swap.*` that exits 0 and does not unlink. The script does not point `HOME` at a scratch directory and does not call the host remover. `./tests/test_place_setup.sh` proves `TP-SRM-32` and sets `HOME` only inside that file. `./tests/run.sh` runs the dry-run suite, then that place-setup suite, then the inherited selfmanaged Type 0 suite against `src/selfmanaged`.
+`./tests/run_dry_run.sh` proves `src/safe-rm`. One subject is one `run_test_srm_*` function in its own file. `all` runs them in one process. Remove checks pass `--dry-run` twice, except the verbal subject, which execs a fixture `origin-rm` under `/tmp/safe-rm-swap.*` that exits 0 and does not unlink. The suite does not call the host remover. A subject that writes a binary sets `HOME` under `/tmp`. The uname subject writes shell startup files with `--rc-root` and does not use that `HOME` as the startup folder. `./tests/test_place_setup.sh` proves `TP-SRM-32` and sets `HOME` only inside that file. `./tests/test_two_layer.sh` proves `TP-SRM-33` and `TP-SRM-34` with `--uname-s` and `--rc-root`. `./tests/run.sh` runs the dry-run suite, then place-setup, then two-layer, then the inherited selfmanaged Type 0 suite against `src/selfmanaged`.
+
+| Subject | File | What it holds |
+|---------|------|----------------|
+| `surface` | `test_srm_surface.sh` | `TP-SRM-01` through `TP-SRM-04` |
+| `scratch` | `test_srm_scratch.sh` | Allowed paths, scratch mode, signal, missing `mktemp` |
+| `paths` | `test_srm_paths.sh` | Refusals and JSON verdicts |
+| `switches` | `test_srm_switches.sh` | Remover switches and lifecycle pairs |
+| `about` | `test_srm_about.sh` | About, quiet, cache chains via `--uname-s` |
+| `menu` | `test_srm_menu.sh` | Numbered menu |
+| `swap` | `test_srm_swap.sh` | Fixture swap, reset, Termux layout |
+| `termux` | `test_srm_termux.sh` | `TP-SRM-31` blacklist |
+| `verbal` | `test_srm_verbal.sh` | `TP-SRM-39`, `TP-SRM-41`, `TP-SRM-43`, `TP-SRM-44` |
+| `uname` | `test_srm_uname.sh` | `TP-UNAME-01` through `TP-UNAME-04` |
+
+2026-11-27 publish run of `./tests/run.sh` on ship unit `1.0.23`: dry-run PASS=836 FAIL=0, place-setup PASS=38 FAIL=0, two-layer PASS=37 FAIL=0, Type 0 PASS=142 FAIL=0 SKIP=0.
 
 | Case | What it checks |
 |------|----------------|
@@ -47,7 +66,8 @@ Requires: `sh`, `curl`, `python3` (local HTTP channel), `sha256sum`, `grep`.
 | `TP-SRM-30` | Termux `$PREFIX/bin/rm` inside `/tmp/safe-rm-swap.*`. A regular file is moved. A `toybox` or `coreutils` symlink is not renamed. An empty `bin` does not ask for an admin login. `/usr/bin/rm` stays. The fixture is never executed |
 | `TP-SRM-31` | Termux blacklist inside `/tmp/safe-rm-swap.*`. `$PREFIX/var` and the other prefix system directories are refused and remain. A folder inside `$PREFIX/var`, and `$PREFIX/share`, stay allowed. `rm -rf $PREFIX/var --dry-run` refuses. The fixture is never executed |
 | `TP-SRM-32` | `self-install` and `self-update` run setup inside `/tmp/safe-rm-swap.*`. The guard is the placed file. A non-root place without that fixture does not ask for an admin login. The fixture is never executed. `tests/test_place_setup.sh` |
-| `TP-SRM-33` | Measure 1 under a scratch `HOME`. A missing `.profile` sources `.bashrc` and keeps an existing body. The PATH line is once in `.bashrc`. `sudo` is not called. `tests/test_two_layer.sh` |
+| `TP-SRM-33` | Measure 1 under a scratch `HOME`. The host line is `--uname-s Darwin`. Shell startup files use `--rc-root` on that home. A missing `.profile` sources `.bashrc` and keeps an existing body. The PATH line is once in `.bashrc`. `sudo` is not called. `tests/test_two_layer.sh` |
+| `TP-UNAME-01` .. `TP-UNAME-04` | `util_uname` is the only host read. `--uname-s`, `--uname-a`, and `--rc-root` are not commands. A bad word dies with `Next:`. `--rc-root` is not the install home. `tests/test_srm_uname.sh` |
 | `TP-SRM-35` | TODO. When `/bin` is ahead of `/usr/local/bin`, the PATH line is `${HOME}/.local/bin` then `/usr/local/bin` once on `.bashrc`, `.zshrc`, `.zshenv`, `.profile`, and Fish. An existing `.profile` body stays. Not in the suite yet |
 | `TP-SRM-34` | Linux calls a sudo stand-in for measure 2 only. Darwin does not. A BusyBox symlink is not renamed. No real `sudo`. `tests/test_two_layer.sh` |
 | `TP-CACHE-01`, `TP-CACHE-02`, `TP-CACHE-03` | Cache folder chains, silent tier miss, persistence `~/.local/safe-rm`, mktemp scratch names, and a mode-`0600` cache file when `mktemp` is absent. `about` is not a remove. HOME stays this login |

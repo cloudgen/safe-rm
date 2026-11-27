@@ -182,10 +182,10 @@ function_name() {
 | `inst_` | `inst_perform_install`, `inst_perform_install_prepare_target`, `inst_perform_install_download_with_checksum`, `inst_perform_install_download_without_checksum`, `inst_perform_install_atomic_install`, `inst_argv0_is_shell_interpreter`, `inst_resolve_self_script`, `inst_cli_dest_mode`, `inst_self_install_copy_from_script`, `inst_self_install`, `inst_maybe_install`, `inst_self_update`, `inst_self_uninstall` (+ determine_bin / confirm_and_remove / cleanup_path), `inst_is_installed`, `inst_get_version` |
 | `ver_` | `ver_gt`, `ver_check` |
 | `path_` | Live in `1.0.11`: `path_add_bashrc`, `path_add_zshenv`, `path_add_fish`, `path_add_shell`, `path_ensure_profile`. Self-install §2.7 (`1.2.1`) also names `.zshrc` and a PATH block on `.profile`, plus `/usr/local/bin` next when `/bin` is ahead of it. Ship unit `1.0.12` does not write those yet |
-| `util_` | `util_json_escape`, `util_sha256_file`, `util_fetch_remote_version`, `util_get_install_bin_path`, `util_backup`, `util_resolve_storage` (**wired** from `app_main` / `app_about`; SSOT: `requirement-shell-cli-storage.md`), `util_get_current_shell` |
+| `util_` | `util_json_escape`, `util_sha256_file`, `util_fetch_remote_version`, `util_get_install_bin_path`, `util_backup`, `util_resolve_storage` (**wired** from `app_main` / `app_about`; SSOT: `requirement-shell-cli-storage.md`), `util_get_current_shell`, `util_uname` (only product read of a `uname` result; `requirement-shell-script-coding.md` §2.7) |
 | `prompt_` | `prompt_ask`, `prompt_yes_no` |
 | `app_` | `app_about`, `app_version` (dispatcher routes `version` here), `app_help`, `app_default`, `app_main` |
-| `srm_` | `srm_classify`, `srm_cmd_rm`, `srm_cmd_setup`, `srm_cmd_restore` (`requirement-domain-safe-rm.md`) |
+| `srm_` | `srm_classify`, `srm_cmd_rm`, `srm_cmd_setup`, `srm_cmd_restore`, `srm_rc_home`, `srm_take_test_purpose` (`requirement-domain-safe-rm.md`) |
 
 #### Structural notes (implementation status)
 

@@ -1,6 +1,8 @@
 #!/bin/sh
 # TP-SRM-33 profile-ensure and path-ensure. TP-SRM-34 measure 2 delegation.
-# HOME stays under /tmp. Nothing in a fixture is executed. No real sudo.
+# HOME stays under /tmp because the binary lands there. The host line is
+# --uname-s. Shell startup files use --rc-root on that same home.
+# Nothing in a fixture is executed. No real sudo.
 set -u
 
 TESTS_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -110,8 +112,8 @@ EOF
 chmod 0755 "${CLEAN_A}/sudo-stand-in"
 HOME_A="${CLEAN_A}/home"
 mkdir -p "${HOME_A}"
-out=$(HOME="${HOME_A}" SRM_UNAME=Darwin SRM_SUDO="${CLEAN_A}/sudo-stand-in" SRM_SUDO_LOG="${LOG_A}" \
-    sh "${SAFE_RM}" setup 2>"${CLEAN_A}/err")
+out=$(HOME="${HOME_A}" SRM_SUDO="${CLEAN_A}/sudo-stand-in" SRM_SUDO_LOG="${LOG_A}" \
+    sh "${SAFE_RM}" --uname-s Darwin --rc-root "${HOME_A}" setup 2>"${CLEAN_A}/err")
 ec=$?
 assert_eq "TP-SRM-33 setup exit" 0 "$ec"
 if [ -s "${LOG_A}" ]; then
@@ -141,8 +143,8 @@ assert_eq "TP-SRM-33 home safe-rm mode" "700" "${guard_mode}"
 assert_contains "TP-SRM-33 darwin origin execs /bin/rm" "$(cat "${HOME_A}/.local/bin/origin-rm" 2>/dev/null || true)" 'exec /bin/rm'
 host_rm_same "TP-SRM-33 left /usr/bin/rm"
 
-out=$(HOME="${HOME_A}" SRM_UNAME=Darwin SRM_SUDO="${CLEAN_A}/sudo-stand-in" SRM_SUDO_LOG="${LOG_A}" \
-    sh "${SAFE_RM}" setup 2>"${CLEAN_A}/err")
+out=$(HOME="${HOME_A}" SRM_SUDO="${CLEAN_A}/sudo-stand-in" SRM_SUDO_LOG="${LOG_A}" \
+    sh "${SAFE_RM}" --uname-s Darwin --rc-root "${HOME_A}" setup 2>"${CLEAN_A}/err")
 ec=$?
 assert_eq "TP-SRM-33 second setup exit" 0 "$ec"
 assert_eq "TP-SRM-33 second setup still one PATH line" "1" "$(count_line "${brc}" "${line}")"
@@ -153,8 +155,8 @@ CLEAN_B=$(mktemp -d /tmp/safe-rm-swap.XXXXXX) || exit 2
 HOME_B="${CLEAN_B}/home"
 mkdir -p "${HOME_B}"
 printf 'KEEP-ME marker\n' > "${HOME_B}/.profile"
-out=$(HOME="${HOME_B}" SRM_UNAME=Darwin SRM_SUDO=false \
-    sh "${SAFE_RM}" setup 2>"${CLEAN_B}/err")
+out=$(HOME="${HOME_B}" SRM_SUDO=false \
+    sh "${SAFE_RM}" --uname-s Darwin --rc-root "${HOME_B}" setup 2>"${CLEAN_B}/err")
 ec=$?
 assert_eq "TP-SRM-33 existing profile exit" 0 "$ec"
 assert_eq "TP-SRM-33 existing profile body" "KEEP-ME marker" "$(cat "${HOME_B}/.profile")"
@@ -180,10 +182,10 @@ chmod 0755 "${CLEAN_L}/rm"
 origin_before=$(stat -c '%d:%i' "${CLEAN_L}/rm")
 HOME_L="${CLEAN_L}/home"
 mkdir -p "${HOME_L}"
-out=$(HOME="${HOME_L}" SRM_UNAME=Linux SRM_DELEGATE_MEASURE2=1 \
+out=$(HOME="${HOME_L}" SRM_DELEGATE_MEASURE2=1 \
     SRM_SWAP_ROOT="${CLEAN_L}" \
     SRM_SUDO="${CLEAN_L}/sudo-stand-in" SRM_SUDO_LOG="${LOG_L}" \
-    sh "${SAFE_RM}" setup 2>"${CLEAN_L}/err")
+    sh "${SAFE_RM}" --uname-s Linux --rc-root "${HOME_L}" setup 2>"${CLEAN_L}/err")
 ec=$?
 assert_eq "TP-SRM-34 linux setup exit" 0 "$ec"
 if [ -s "${LOG_L}" ]; then
@@ -213,10 +215,10 @@ ln -s busybox "${CLEAN_BB}/rm"
 bb_before=$(stat -c '%d:%i' "${CLEAN_BB}/busybox")
 HOME_BB="${CLEAN_BB}/home"
 mkdir -p "${HOME_BB}"
-out=$(HOME="${HOME_BB}" SRM_UNAME=Linux SRM_DELEGATE_MEASURE2=1 \
+out=$(HOME="${HOME_BB}" SRM_DELEGATE_MEASURE2=1 \
     SRM_SWAP_ROOT="${CLEAN_BB}" \
     SRM_SUDO="${CLEAN_BB}/sudo-stand-in" SRM_SUDO_LOG="${LOG_BB}" \
-    sh "${SAFE_RM}" setup 2>"${CLEAN_BB}/err")
+    sh "${SAFE_RM}" --uname-s Linux --rc-root "${HOME_BB}" setup 2>"${CLEAN_BB}/err")
 ec=$?
 assert_eq "TP-SRM-34 busybox exit" 0 "$ec"
 assert_eq "TP-SRM-34 busybox inode" "${bb_before}" "$(stat -c '%d:%i' "${CLEAN_BB}/busybox" 2>/dev/null || true)"
@@ -235,10 +237,10 @@ chmod 0755 "${CLEAN_D}/rm"
 d_before=$(stat -c '%d:%i' "${CLEAN_D}/rm")
 HOME_D="${CLEAN_D}/home"
 mkdir -p "${HOME_D}"
-out=$(HOME="${HOME_D}" SRM_UNAME=Darwin SRM_DELEGATE_MEASURE2=1 \
+out=$(HOME="${HOME_D}" SRM_DELEGATE_MEASURE2=1 \
     SRM_SWAP_ROOT="${CLEAN_D}" \
     SRM_SUDO="${CLEAN_D}/sudo-stand-in" SRM_SUDO_LOG="${LOG_D}" \
-    sh "${SAFE_RM}" setup 2>"${CLEAN_D}/err")
+    sh "${SAFE_RM}" --uname-s Darwin --rc-root "${HOME_D}" setup 2>"${CLEAN_D}/err")
 ec=$?
 assert_eq "TP-SRM-34 darwin setup exit" 0 "$ec"
 if [ -s "${LOG_D}" ]; then

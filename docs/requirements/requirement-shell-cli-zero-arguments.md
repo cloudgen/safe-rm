@@ -1,5 +1,5 @@
 **file**: docs/requirements/requirement-shell-cli-zero-arguments.md  
-**Status**: Active (Version 1.3.3)  
+**Status**: Active (Version 1.3.4)  
 **Philosophy**: CIAO / CIAO-Lite (Caution • Intentional • Anti-fragile • Over-engineered)
 
 ## 1. Purpose
@@ -85,6 +85,7 @@ Jargon: **Type O** (letter) means “no arguments = install-ensure.” That is *
 4. Bootstrap **MUST** always call `app_main "$@"` so pipe one-liners reach this contract (no `${0##*/}` product-name gate).  
 5. Non-interactive empty argv **MUST NOT** require the user to pass `install` or `install --force` merely because a previous ensure already succeeded.
 6. When the basename of `$0` is `rm`, this empty-argv split does **not** apply. That command is the remove in `requirement-domain-safe-rm.md`, including no arguments and `--debug` alone. It is not the menu and not install-ensure. The script still calls `app_main`. This exception is not a product-name gate that skips `app_main` for `curl | sh`.
+7. `--uname-s WORD`, `--uname-a WORD`, and `--rc-root DIR` are test-purpose overlays. The switch and its WORD are not command tokens. A line that has only those overlays is still empty argv: the menu on a terminal, install-ensure when there is no terminal, when quiet, or when JSON. A missing WORD, an empty WORD, or a WORD that starts with `-` dies and names the switch (`Next:`). The last occurrence wins. The WORD is not a command. `--rc-root` does not replace `HOME`. There is no `rc-test` verb.
 
 The interactive shell row when the basename of `$0` contains `safe-rm` is `requirement-shell-zero-cli-verb`. This product is a well-known shell, so that interactive line still opens the numbered menu (`app_default`). `--debug` is still not a command. Non-interactive place stays this file and `requirement-shell-cli-self-install`.
 
@@ -270,6 +271,8 @@ This requirement is satisfied when all of the following hold:
 | TP family / ID | Suite | Status |
 |----------------|-------|--------|
 | **TP-LC-10** / **TP-INST-MAYBE-01** | `tests/test_install_lifecycle.sh` | have |
+| **TP-UNAME-01** | `tests/test_srm_uname.sh` through `tests/run_dry_run.sh uname` | have — overlay with no verb opens the menu |
+| **TP-UNAME-04** | same | have — a missing WORD dies and is not a command |
 
 **Map:** `reviews/test-plan.md`
 
@@ -351,10 +354,11 @@ Copied substance for the words this requirement uses. No harness paths.
 | 2026-09-17 | v1.3.0: Empty argv ensure handler is `inst_self_install` (script `$0` copies; dest 0700/0755); points at `requirement-shell-cli-self-install` | Grok (owner request) |
 | 2026-09-27 | v1.3.1: basename `rm` is the remove, not this empty-argv split | Grok (owner request) |
 | 2026-10-07 | v1.3.3: The interactive shell row when `$0` contains `safe-rm` is `requirement-shell-zero-cli-verb`. Rules 1–6 stay. `--debug` is still not a command. Non-interactive place stays this file | Grok (owner request) |
+| 2026-11-27 | v1.3.4: `--uname-s`, `--uname-a`, and `--rc-root` and their words are not command tokens. An overlay with no verb follows empty argv. A bad word dies. There is no `rc-test` verb. Ship unit `1.0.23` | Grok (owner request) |
 
 ---
 
-**Last Updated**: 2026-10-07 (1.3.3 — the interactive shell row when `$0` contains `safe-rm` is `requirement-shell-zero-cli-verb`; empty argv still places as this login; Linux setup after that place may `sudo` for measure 2 only)  
+**Last Updated**: 2026-11-27 (1.3.4 — test-purpose overlays follow empty argv; the WORD is not a command; ship unit `1.0.23`)  
 **Owner**: safe-rm project maintainers  
 **Alignment**: Registry `docs/requirements/index.md`; CIAO Principles 1, 2, 3, 6, 16, 4, 20 (v2.10.2) (https://github.com/cloudgen/ciao); CIAO-Lite (https://github.com/cloudgen/ciao-lite).
 

@@ -10,6 +10,12 @@
 # Usage:
 #   ./tests/run.sh
 #   sh tests/run.sh
+#   sh tests/run.sh menu
+#   sh tests/run.sh uname
+#
+# Domain subjects: all, surface, scratch, paths, switches, about, menu,
+# swap, termux, verbal, uname, place, two-layer.
+# Type 0 subjects: cli, lifecycle. Those run only with all, cli, or lifecycle.
 #
 # Exit 0 when all assertions pass; non-zero when any fail.
 #
@@ -27,15 +33,39 @@ export SCRIPT
 # Domain proof for safe-rm runs first, while HOME is still the login home.
 # tests/run_dry_run.sh never removes for real.
 # TP-SRM-39 execs a fixture origin-rm that does not unlink.
-if ! sh "${TESTS_ROOT}/run_dry_run.sh"; then
-    exit 1
-fi
-if ! sh "${TESTS_ROOT}/test_place_setup.sh"; then
-    exit 1
-fi
-if ! sh "${TESTS_ROOT}/test_two_layer.sh"; then
-    exit 1
-fi
+# One subject name runs that subject alone.
+_subject=${1:-all}
+case "${_subject}" in
+    all|surface|scratch|paths|switches|about|menu|swap|termux|verbal|uname)
+        if ! sh "${TESTS_ROOT}/run_dry_run.sh" "${_subject}"; then
+            exit 1
+        fi
+        ;;
+esac
+case "${_subject}" in
+    all|place)
+        if ! sh "${TESTS_ROOT}/test_place_setup.sh"; then
+            exit 1
+        fi
+        ;;
+esac
+case "${_subject}" in
+    all|two-layer)
+        if ! sh "${TESTS_ROOT}/test_two_layer.sh"; then
+            exit 1
+        fi
+        ;;
+esac
+case "${_subject}" in
+    all|cli|lifecycle) ;;
+    surface|scratch|paths|switches|about|menu|swap|termux|verbal|uname|place|two-layer)
+        exit 0
+        ;;
+    *)
+        printf 'Unknown subject: %s\n' "${_subject}" >&2
+        exit 2
+        ;;
+esac
 
 # shellcheck source=helpers.sh
 . "${TESTS_ROOT}/helpers.sh"
@@ -65,8 +95,12 @@ if [ ! -x "${SCRIPT}" ]; then
     chmod +x "${SCRIPT}" 2>/dev/null || true
 fi
 
-run_test_cli
-run_test_install_lifecycle
+case "${_subject}" in
+    all|cli) run_test_cli ;;
+esac
+case "${_subject}" in
+    all|lifecycle) run_test_install_lifecycle ;;
+esac
 
 printf '\n== summary ==\n'
 printf 'PASS=%s FAIL=%s SKIP=%s\n' "${PASS}" "${FAIL}" "${SKIP}"

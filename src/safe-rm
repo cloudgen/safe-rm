@@ -53,7 +53,7 @@ APP_NAME="safe-rm"
 : "${SHORT_DESCRIPTION:=${APP_DESC}}"
 : "${DESCRIPTION:=POSIX /bin/sh program you install for yourself. It keeps self-install and self-update, and it refuses to remove the login home itself, /home, another login's folder under /home, /usr/bin, or other system directories. A named folder inside the login home, such as a cache directory, may be removed. --dry-run reports whether a path exists and whether removal is allowed, and removes nothing.}"
 # Product version SSOT (semver). Extractors use: grep '^VERSION="'
-VERSION="1.0.22"
+VERSION="1.0.23"
 : "${VERSION:=1.0.22}"
 
 # Runtime flags (safe defaults)
@@ -1723,7 +1723,8 @@ inst_self_uninstall_cleanup_path() {
     escaped_bin=$(printf '%s' "${bin_dir}" | sed 's/[\\/&|]/\\&/g')
 
     # .zshrc is the previous PATH writer. Profile-ensure's .profile sample stays.
-    for config in "${HOME}/.bashrc" "${HOME}/.zshenv" "${HOME}/.zshrc" "${HOME}/.config/fish/config.fish"; do
+    _uh=$(srm_rc_home)
+    for config in "${_uh}/.bashrc" "${_uh}/.zshenv" "${_uh}/.zshrc" "${_uh}/.config/fish/config.fish"; do
         if [ -f "$config" ]; then
             if sed -i.bak \
                 -e "/^# Added by ${APP_NAME} installer/d" \
@@ -1737,6 +1738,7 @@ inst_self_uninstall_cleanup_path() {
             unlink -- "${config}.bak" 2>/dev/null || unlink "${config}.bak" 2>/dev/null || true
         fi
     done
+    unset _uh
 
     if [ "$cleaned" -eq 1 ] && [ "${JSON}" -eq 0 ]; then
         out_plain "→ Cleaned ${APP_NAME} PATH entries from shell config files"
@@ -2143,10 +2145,22 @@ path_append_exact() {
 # Last reviewed: 2026-09-29
 # =============================================================================
 
+# Shell startup files for this run. --rc-root DIR wins over the login home.
+# The directory is the fixture. It is not eval'd.
+srm_rc_home() {
+    if [ -n "${SRM_RC_ROOT-}" ]; then
+        printf '%s\n' "${SRM_RC_ROOT}"
+        return 0
+    fi
+    printf '%s\n' "${HOME:-/tmp}"
+}
+
 path_add_bashrc() {
     : "${HOME:=/tmp}"
     : "${USER_BIN:=${HOME}/.local/bin}"
-    : "${BASHRC:=${HOME}/.bashrc}"
+    if [ -z "${BASHRC-}" ]; then
+        BASHRC="$(srm_rc_home)/.bashrc"
+    fi
     local path_line
     path_line=$(path_export_line)
     path_append_exact "${BASHRC}" "${path_line}" "bash" 1
@@ -2172,7 +2186,7 @@ path_add_zshenv() {
         create=1
         zshenv=${ZSHENV}
     else
-        zshenv=${HOME}/.zshenv
+        zshenv="$(srm_rc_home)/.zshenv"
     fi
     shell_base=${SHELL:-}
     shell_base=${shell_base##*/}
@@ -2210,7 +2224,9 @@ path_add_zshenv() {
 path_add_fish() {
     : "${HOME:=/tmp}"
     : "${USER_BIN:=${HOME}/.local/bin}"
-    : "${FISH_CONFIG:=${HOME}/.config/fish/config.fish}"
+    if [ -z "${FISH_CONFIG-}" ]; then
+        FISH_CONFIG="$(srm_rc_home)/.config/fish/config.fish"
+    fi
     local path_line fish_dir
     path_line=$(path_fish_line)
     fish_dir=${FISH_CONFIG%/*}
@@ -2239,7 +2255,9 @@ path_add_fish() {
 
 path_ensure_profile() {
     : "${HOME:=/tmp}"
-    : "${PROFILE:=${HOME}/.profile}"
+    if [ -z "${PROFILE-}" ]; then
+        PROFILE="$(srm_rc_home)/.profile"
+    fi
     : "${APP_NAME:=safe-rm}"
     : "${JSON:=0}"
 
@@ -2297,33 +2315,33 @@ path_add_shell() {
 
     if path_add_bashrc; then
         added=1
-        shell_config="${BASHRC:-${HOME}/.bashrc}"
+        shell_config="${BASHRC:-$(srm_rc_home)/.bashrc}"
     fi
 
     if path_add_zshenv; then
         added=1
         if [ "$shell_config" = "N/A" ]; then
-            shell_config="${ZSHENV:-${HOME}/.zshenv}"
+            shell_config="${ZSHENV:-$(srm_rc_home)/.zshenv}"
         else
-            shell_config="${shell_config} ${ZSHENV:-${HOME}/.zshenv}"
+            shell_config="${shell_config} ${ZSHENV:-$(srm_rc_home)/.zshenv}"
         fi
     fi
 
     if path_add_fish; then
         added=1
         if [ "$shell_config" = "N/A" ]; then
-            shell_config="${FISH_CONFIG:-${HOME}/.config/fish/config.fish}"
+            shell_config="${FISH_CONFIG:-$(srm_rc_home)/.config/fish/config.fish}"
         else
-            shell_config="${shell_config} ${FISH_CONFIG:-${HOME}/.config/fish/config.fish}"
+            shell_config="${shell_config} ${FISH_CONFIG:-$(srm_rc_home)/.config/fish/config.fish}"
         fi
     fi
 
     if path_ensure_profile; then
         added=1
         if [ "$shell_config" = "N/A" ]; then
-            shell_config="${PROFILE:-${HOME}/.profile}"
+            shell_config="${PROFILE:-$(srm_rc_home)/.profile}"
         else
-            shell_config="${shell_config} ${PROFILE:-${HOME}/.profile}"
+            shell_config="${shell_config} ${PROFILE:-$(srm_rc_home)/.profile}"
         fi
     fi
 
@@ -2573,9 +2591,59 @@ util_backup() {
 # /dev/shm/${APP_NAME}-${USERNAME} (ram-drive project folders).
 #
 # ALIGNMENT: requirement-shell-cli-storage.md
-# Test-purpose: SRM_CACHE_HOST=linux|gitbash|mac
-#               SRM_CACHE_SKIP=preferred skips tier 1 with no message
+#               requirement-shell-script-coding.md
+# Test-purpose: --uname-s WORD selects this chain (Darwin, MINGW*, MSYS*).
+#               SRM_CACHE_HOST=linux|gitbash|mac still overrides that line.
+#               SRM_CACHE_SKIP=preferred skips tier 1 with no message.
 # =============================================================================
+
+# =============================================================================
+# util_uname() - only product read of a uname result
+# =============================================================================
+#
+# GENERAL PURPOSE:
+# Flags are -s, -a, -m, -o, -r, or none. --uname-s and --uname-a inject
+# SRM_UNAME_S and SRM_UNAME_A for this run. -m, -o, -r, and a bare call
+# always run the real uname. The injected line is data: this function
+# does not eval it, pass it to sh -c, or splice it into a command string.
+# The uname binary appears only in this function. command -v uname does
+# not run uname.
+#
+# ALIGNMENT: requirement-shell-script-coding.md
+# Last updated: 2026-11-27
+# =============================================================================
+util_uname() {
+    _uu_flag="${1:-}"
+    case "${_uu_flag}" in
+        -s)
+            if [ -n "${SRM_UNAME_S+x}" ]; then
+                printf '%s\n' "${SRM_UNAME_S}"
+                unset _uu_flag
+                return 0
+            fi
+            ;;
+        -a)
+            if [ -n "${SRM_UNAME_A+x}" ]; then
+                printf '%s\n' "${SRM_UNAME_A}"
+                unset _uu_flag
+                return 0
+            fi
+            ;;
+    esac
+    if ! command -v uname >/dev/null 2>&1; then
+        unset _uu_flag
+        return 1
+    fi
+    if [ -n "${_uu_flag}" ]; then
+        uname "${_uu_flag}" 2>/dev/null
+    else
+        uname 2>/dev/null
+    fi
+    _uu_ec=$?
+    unset _uu_flag
+    return ${_uu_ec}
+}
+
 util_cache_host_kind() {
     case "${SRM_CACHE_HOST:-}" in
         linux|gitbash|mac)
@@ -2587,7 +2655,7 @@ util_cache_host_kind() {
         printf '%s' "gitbash"
         return 0
     fi
-    case "$(uname -s 2>/dev/null)" in
+    case "$(util_uname -s)" in
         MINGW*|MSYS*) printf '%s' "gitbash" ;;
         Darwin) printf '%s' "mac" ;;
         *) printf '%s' "linux" ;;
@@ -3302,6 +3370,12 @@ app_help() {
     out_plain "  --json               Machine-readable JSON (implies --quiet)"
     out_plain "  --force              Force reinstall / skip uninstall confirm / allow downgrade"
     out_plain "  --debug              Debug diagnostics on stderr"
+    out_empty_line
+
+    out_info "Test-purpose"
+    out_plain "  --uname-s WORD       Overlay the uname -s line for this run. Not a command"
+    out_plain "  --uname-a WORD       Overlay the uname -a line for this run. Not a command"
+    out_plain "  --rc-root DIR        Read and write shell startup files under DIR for this run"
     out_empty_line
 
     # Effective channel values (Config SSOT / env override) so help is actionable.
@@ -4140,7 +4214,7 @@ srm_termux_prefix() {
         esac
     fi
     if [ "$_hit" -eq 0 ]; then
-        _ua=$(uname -a 2>/dev/null || true)
+        _ua=$(util_uname -a || true)
         case "$_ua" in
             *[Aa]ndroid*) _hit=1 ;;
         esac
@@ -4652,13 +4726,10 @@ srm_login_home() {
     unset _lh
 }
 
-# Test seam: SRM_UNAME stands in for uname -s. Darwin and Git Bash skip measure 2.
+# Darwin and Git Bash skip measure 2. The line comes from util_uname -s.
+# --uname-s WORD injects that line for this run.
 srm_host_kernel() {
-    if [ -n "${SRM_UNAME-}" ]; then
-        printf '%s\n' "${SRM_UNAME}"
-        return 0
-    fi
-    uname -s 2>/dev/null || true
+    util_uname -s || true
 }
 
 srm_measure2_skipped_host() {
@@ -4706,8 +4777,11 @@ srm_sudo_reexec() {
     if [ -n "${SRM_SWAP_BIN-}" ]; then
         set -- "$@" "SRM_SWAP_BIN=${SRM_SWAP_BIN}"
     fi
-    if [ -n "${SRM_UNAME-}" ]; then
-        set -- "$@" "SRM_UNAME=${SRM_UNAME}"
+    if [ -n "${SRM_UNAME_S+x}" ]; then
+        set -- "$@" "SRM_UNAME_S=${SRM_UNAME_S}"
+    fi
+    if [ -n "${SRM_UNAME_A+x}" ]; then
+        set -- "$@" "SRM_UNAME_A=${SRM_UNAME_A}"
     fi
     set -- "$@" "$0" "${_verb}"
     "${_sd}" "$@"
@@ -5630,6 +5704,25 @@ srm_cmd_rm() {
                     ;;
                 --debug)
                     DEBUG=1
+                    continue
+                    ;;
+                --uname-s|--uname-a|--rc-root)
+                    # Consumed before the remover. Not a path and not forwarded.
+                    if [ $# -lt 1 ]; then
+                        if [ "$_arg" = "--rc-root" ]; then
+                            out_die "--rc-root needs one tmp folder that does not start with -. Next: pass that folder as the next field."
+                        fi
+                        out_die "${_arg} needs one host line that does not start with -. Next: pass that line as the next field."
+                    fi
+                    case "$1" in
+                        ""|-*)
+                            if [ "$_arg" = "--rc-root" ]; then
+                                out_die "--rc-root needs one tmp folder that does not start with -. Next: pass that folder as the next field."
+                            fi
+                            out_die "${_arg} needs one host line that does not start with -. Next: pass that line as the next field."
+                            ;;
+                    esac
+                    shift
                     continue
                     ;;
                 --force)
@@ -7616,8 +7709,65 @@ app_run_command() {
 #     word is a path, so rm version removes a link named version.
 #     origin-rm --help and origin-rm --version are the remover's own text.
 #
-# Last reviewed: 2026-09-27
+# Last reviewed: 2026-11-27
 # =============================================================================
+
+# Test-purpose switches. Before storage, so cache kind sees --uname-s.
+# The WORD is the next field. Last occurrence wins. A missing, empty, or
+# dash-leading field dies. --json anywhere makes that die JSON-shaped.
+# A bare -- stops the scan so a later path keeps that name.
+# ALIGNMENT: requirement-shell-script-coding.md
+#            requirement-shell-cli-interface.md
+srm_take_test_purpose() {
+    _uu_saw_json=0
+    for _uu_a in "$@"; do
+        if [ "${_uu_a}" = "--json" ]; then
+            _uu_saw_json=1
+        fi
+    done
+    if [ "${_uu_saw_json}" -eq 1 ]; then
+        JSON=1
+        QUIET=1
+    fi
+    unset _uu_saw_json
+    _uu_expect=
+    _uu_end=0
+    for _uu_a in "$@"; do
+        if [ "${_uu_end}" -eq 1 ]; then
+            continue
+        fi
+        if [ -n "${_uu_expect}" ]; then
+            case "${_uu_a}" in
+                ""|-*)
+                    if [ "${_uu_expect}" = "--rc-root" ]; then
+                        out_die "--rc-root needs one tmp folder that does not start with -. Next: pass that folder as the next field."
+                    fi
+                    out_die "${_uu_expect} needs one host line that does not start with -. Next: pass that line as the next field."
+                    ;;
+            esac
+            if [ "${_uu_expect}" = "--uname-s" ]; then
+                SRM_UNAME_S=${_uu_a}
+            elif [ "${_uu_expect}" = "--uname-a" ]; then
+                SRM_UNAME_A=${_uu_a}
+            else
+                SRM_RC_ROOT=${_uu_a}
+            fi
+            _uu_expect=
+            continue
+        fi
+        case "${_uu_a}" in
+            --) _uu_end=1 ;;
+            --uname-s|--uname-a|--rc-root) _uu_expect=${_uu_a} ;;
+        esac
+    done
+    if [ -n "${_uu_expect}" ]; then
+        if [ "${_uu_expect}" = "--rc-root" ]; then
+            out_die "--rc-root needs one tmp folder that does not start with -. Next: pass that folder as the next field."
+        fi
+        out_die "${_uu_expect} needs one host line that does not start with -. Next: pass that line as the next field."
+    fi
+    unset _uu_a _uu_expect _uu_end
+}
 
 app_main() {
     # --- Safe Variable Defaults ---
@@ -7635,6 +7785,7 @@ app_main() {
     # A missed tier is silent. Export TMPDIR so mktemp lands in the cache leaf.
     : "${USERNAME:=unknown}"
     : "${HOME:=/tmp}"
+    srm_take_test_purpose "$@"
     EFFECTIVE_STORAGE_DIR=$(util_resolve_storage)
     export EFFECTIVE_STORAGE_DIR
     # Remove this process's cache leaf on the way out. A remove installs
@@ -7669,12 +7820,25 @@ app_main() {
     #       requirement-shell-cli-default-interaction.md
     #       requirement-shell-cli-self-install.md
     _debug_only=1
+    _overlay_word=0
+    _saw_dd=0
     for _a in "$@"; do
+        if [ "${_saw_dd}" -eq 1 ]; then
+            _debug_only=0
+            continue
+        fi
+        if [ "${_overlay_word}" -eq 1 ]; then
+            _overlay_word=0
+            continue
+        fi
         case "${_a}" in
             --debug) DEBUG=1 ;;
+            --) _saw_dd=1; _debug_only=0 ;;
+            --uname-s|--uname-a|--rc-root) _overlay_word=1 ;;
             *) _debug_only=0 ;;
         esac
     done
+    unset _overlay_word _saw_dd
     if [ "${_debug_only}" -eq 1 ]; then
         unset _a _debug_only
         if [ "${JSON}" -eq 1 ] || [ "${QUIET}" -eq 1 ] || [ "${TTY}" -ne 1 ]; then
@@ -7693,6 +7857,23 @@ app_main() {
             --json)     JSON=1; QUIET=1 ;;
             --verbal)   VERBAL=1 ;;
             --debug)    DEBUG=1 ;;
+            --uname-s|--uname-a|--rc-root)
+                if [ $# -lt 2 ]; then
+                    if [ "$1" = "--rc-root" ]; then
+                        out_die "--rc-root needs one tmp folder that does not start with -. Next: pass that folder as the next field."
+                    fi
+                    out_die "$1 needs one host line that does not start with -. Next: pass that line as the next field."
+                fi
+                case "$2" in
+                    ""|-*)
+                        if [ "$1" = "--rc-root" ]; then
+                            out_die "--rc-root needs one tmp folder that does not start with -. Next: pass that folder as the next field."
+                        fi
+                        out_die "$1 needs one host line that does not start with -. Next: pass that line as the next field."
+                        ;;
+                esac
+                shift
+                ;;
             --force)    FORCE=1; FORCE_REINSTALL=1 ;;
             # --- DOMAIN_DISPATCH_FLAGS (specializee injection) ---
             --dry-run)

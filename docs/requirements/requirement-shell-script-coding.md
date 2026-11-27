@@ -1,5 +1,5 @@
 **file**: docs/requirements/requirement-shell-script-coding.md
-**Status**: Active (Version 1.0.1)
+**Status**: Active (Version 1.0.2)
 **Area**: shell
 **Key**: `requirement-shell-script-coding`
 **Philosophy**: CIAO **v2.10.2** / CIAO-Lite (Caution • Intentional • Anti-fragile • Over-engineered / Over-protect)
@@ -89,6 +89,15 @@ It owns **how** the single-file ship unit `./src/safe-rm` is written: shebang, q
 | **Domain prefix** | `srm_` for the guard (`requirement-domain-safe-rm.md`). Specializee anchors `DOMAIN_*` stay for a later product |
 | **Coding-style owner** | **this file** |
 | **Peer pointers** | modular-function-design (prefixes); output-requirements (`out_*`); interactive (TTY / `prompt_*`); cli-storage (scratch root) |
+| **Host line** | `util_uname` is the only product read of a `uname` result. See §2.7 |
+
+### 2.7 Host line (`util_uname`)
+
+20. Every product read of a `uname` result **MUST** go through `util_uname`. The `uname` binary appears only in that function. `command -v uname` may stay. It does not run `uname`.
+21. `util_uname -s` returns `SRM_UNAME_S` when that variable is set. `util_uname -a` returns `SRM_UNAME_A` when that variable is set. `--uname-s WORD` and `--uname-a WORD` set them for this run. The WORD is data. The function **MUST NOT** `eval` it, pass it to `sh -c`, or splice it into a command string.
+22. `-m`, `-o`, `-r`, and a call with no flag **MUST** run the real `uname`. This product does not add `--uname-m`, `--uname-o`, or `--uname-r`.
+23. A missing WORD, an empty WORD, or a WORD that starts with `-` **MUST** die through `out_die`, name the switch, and include `Next:`. `--json` makes that die JSON with `"type":"out_error"`.
+24. These switches are not commands. The last occurrence wins. Human help lists them under a Test-purpose heading, apart from operational verbs. JSON help stays a one-line note and does not list them. An overlay with no verb is still empty argv (`requirement-shell-cli-zero-arguments.md`).
 
 ---
 
@@ -140,6 +149,8 @@ On detect of that class:
 7. Strip Protection Zones or “simplify” defensive headers.  
 8. Implement admin-privilege or dedicated-account helpers on Termux / Git Bash / Windows cmd.  
 9. Mass-rewrite inherited `local` as a drive-by POSIX purity pass.
+10. Call `uname` outside `util_uname`.
+11. `eval` a `--uname-s` or `--uname-a` operand, or pass that operand to `sh -c`.
 
 **Violating any of these is a critical regression.**
 
@@ -152,6 +163,7 @@ On detect of that class:
 | **TP-CLI-01** (syntax `sh -n`) | `tests/test_cli.sh` | have |
 | **TP-SETU-01** (`env -u HOME`) | `tests/test_cli.sh` | have |
 | Static: no `util_sudo`. The safe-rm re-exec is `${SRM_SUDO:-sudo}` and is not a bare `sudo` command. **TP-CS-01** still rejects `util_sudo` on the Type 0 snapshot | `tests/test_cli.sh` (**TP-CS-01**); `tests/test_two_layer.sh` | have |
+| **TP-UNAME-01** | `tests/test_srm_uname.sh` through `tests/run_dry_run.sh uname` | have |
 
 **Map:** `reviews/test-plan.md`
 
@@ -172,6 +184,26 @@ On detect of that class:
 
 ---
 
-**Last Updated**: 2026-09-30 (1.0.1 — ship unit `1.0.12` has the one Linux measure-2 re-exec; other hosts do not call it)
+## Terminologies
+
+Copied substance for the words this requirement uses. No harness paths.
+
+### uname wrapper
+
+**Definition:** An uname wrapper is the one function that reads a `uname` result for the product. In this ship unit that function is `util_uname`. `--uname-s WORD` and `--uname-a WORD` supply the `-s` and `-a` lines for one run. The word is data. The wrapper does not evaluate it. Other flags, and a call with no flag, run the real `uname`. `command -v uname` may ask whether the binary exists. It does not run it.
+
+**Human daily-life explanation:** An uname wrapper is the only window that looks at the nameplate on the machine. A test may slide a paper nameplate over that window. The paper is read as writing. It is not a command the machine performs.
+
+**Daily-life example:** The window says `Linux`. A test slides `Darwin` over the `-s` line, and the program treats this run as a Mac. Sliding the paper off shows the real nameplate again.
+
+### test-purpose switch
+
+**Definition:** A test-purpose switch is a run-wide overlay that is not an operational verb. This product’s switches are `--uname-s WORD`, `--uname-a WORD`, and `--rc-root DIR`. Each needs one following field that is not empty and does not start with `-`. The last occurrence wins. Human help lists them under Test-purpose, apart from the operational verbs. A line that has only these switches is still empty argv.
+
+**Human daily-life explanation:** A test-purpose switch is a note clipped to the order, not a dish on the menu. “Pretend the machine is a Mac” and “write the shell notes in this folder” are notes. They are not meals.
+
+**Daily-life example:** `safe-rm --uname-s Darwin` on a terminal still shows the numbered board. `safe-rm --uname-s` with nothing after it stops and says what to pass next.
+
+**Last Updated**: 2026-11-27 (1.0.2 — `util_uname` is the only product read of a `uname` result; `--uname-s` and `--uname-a` are data; ship unit `1.0.23`)
 **Owner**: safe-rm project maintainers
 **Alignment**: Registry `docs/requirements/index.md`; CIAO Principles 1, 2, 3, 4, 20, 21 (v2.10.2) (https://github.com/cloudgen/ciao); CIAO-Lite (https://github.com/cloudgen/ciao-lite).
